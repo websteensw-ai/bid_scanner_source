@@ -1,0 +1,10 @@
+<div class="lp-rec" id="finder-out">
+  <div class="lp-kicker gold">추천 출발점 · {{ rec.label }}</div>
+  <h3>{{ rec.title }}</h3>
+  <p>{{ rec.why }}</p>
+  <ul>{% for x in rec.plan %}<li>{{ x }}</li>{% endfor %}</ul>
+  <div class="lp-row">
+    <a class="lp-btn ghost" href="#roadmap" onclick="lpStage('{{ stage.id }}')">추천 단계 로드맵에서 바로 보기</a>
+    {% if stage.ready %}<a class="lp-btn primary" href="/login">이 단계로 시작하기</a>{% endif %}
+  </div>
+</div>

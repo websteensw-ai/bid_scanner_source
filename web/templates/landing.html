@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>엘렝코스 (ELENCHOS) — 소크라테스식 논술학습 플랫폼</title>
+  <meta name="description" content="답을 주지 않는다. 질문으로 당신의 생각을 키운다. 소크라테스식 문답법에 기반한 AI 튜터 논술학습 시스템, 엘렝코스.">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/landing.css">
+  <script src="/htmx.min.js" defer></script>
+</head>
+<body class="lp">
+<header class="lp-gnb">
+  <div class="lp-wrap lp-gnb-in">
+    <a href="/" class="lp-logo"><img src="/icon.svg" alt="" width="30" height="30"><span><b>엘렝코스</b><small>ELENCHOS</small></span></a>
+    <nav class="lp-nav">
+      <a href="#philosophy">교육 철학</a><a href="#roadmap">학습 로드맵</a><a href="#lab">문답 체험</a><a href="#finder">시작점 진단</a>
+    </nav>
+    <div class="lp-auth">
+      {% if user %}<a class="lp-btn primary sm" href="/">학습으로 돌아가기</a>
+      {% else %}<a class="lp-link" href="/login">로그인</a><a class="lp-btn primary sm" href="/login">시작하기 · 무료 체험</a>{% endif %}
+    </div>
+  </div>
+</header>
+
+<!-- HERO -->
+<section class="lp-hero">
+  <div class="lp-wrap">
+    <div class="lp-kicker">SOCRATIC ESSAY ARCHITECTURE · ELENCHOS</div>
+    <h1 class="lp-serif">“답을 주지 않는다.<br>질문으로 당신의 <em>생각</em>을 키운다.”</h1>
+    <p class="lp-sub lp-serif">소크라테스의 문답법, 엘렝코스.<br>스스로 생각하는 힘에서 지혜가 시작된다.</p>
+    <p class="lp-lead">정형화된 모범 답안을 암기하는 논술은 낯선 논제 앞에서 쉽게 무너집니다. 엘렝코스는 <b>기초 다지기 트랙</b>과 <b>실전학습 트랙</b>의 입체적인 로드맵 속에서 학습자가 스스로 전제를 의심하고 논증의 뼈대를 세우도록 이끕니다.</p>
+    <div class="lp-row">
+      <a class="lp-btn primary" href="#lab">문답식 논술 시작하기</a>
+      <a class="lp-btn ghost" href="#roadmap">학습 과정 안내</a>
+    </div>
+    <div class="lp-pillars">
+      <div><span class="lp-kicker">01 · ELENCHUS</span><b>무지의 자각과 반문</b><p>막연히 옳다고 믿던 전제를 질문으로 점검해 논리의 빈틈을 발견합니다.</p></div>
+      <div><span class="lp-kicker">02 · ARCHĒ</span><b>근본 원리 탐구</b><p>아르케 과정을 통해 제시문 이면의 핵심 개념과 대립 구조를 꿰뚫습니다.</p></div>
+      <div><span class="lp-kicker">03 · PRAXIS</span><b>기출·모의 실전 완성</b><p>대학별 기출 해부와 모의 실전 훈련으로 흔들리지 않는 답안을 완성합니다.</p></div>
+    </div>
+
+    <div class="lp-card lp-blueprint">
+      <div class="lp-card-head"><div><span class="lp-kicker">INTERACTIVE BLUEPRINT</span><b>논술학습 전체 트랙 한눈에 보기</b></div><span class="lp-tag">2 TRACKS · 5 STAGES</span></div>
+      {% for tr in tracks %}
+      <div class="lp-track">
+        <div class="lp-track-head"><span>트랙 0{{ tr.no }} · {{ tr.name.replace(' 트랙', '') }}</span><span class="lp-tag">{{ tr.en }}</span></div>
+        <div class="lp-flow">{% for s in tr.stages %}<button type="button" class="lp-node" data-stage="{{ s.id }}" onclick="lpStage('{{ s.id }}', true)">{{ s.name }}{% if not s.ready %} <i>준비 중</i>{% endif %}</button>{% if not loop.last %}<span class="lp-arrow">▶</span>{% endif %}{% endfor %}</div>
+      </div>
+      {% endfor %}
+      <p class="lp-hint">단계를 누르면 아래 학습 로드맵에서 자세히 볼 수 있어요.</p>
+    </div>
+  </div>
+</section>
+
+<!-- SECTION 01 -->
+<section class="lp-sec" id="philosophy">
+  <div class="lp-wrap">
+    <div class="lp-kicker">SECTION 01 · SOCRATIC PHILOSOPHY</div>
+    <h2 class="lp-serif">정답을 외우는 논술은 한계에 부딪히고,<br>질문을 품은 사유는 어떤 논제도 뚫는다</h2>
+    <p class="lp-lead">엘렝코스(Elenchos)는 소크라테스가 아테네 광장에서 제자들과 대화하며 사용했던 ‘반박과 검증의 문답법’에서 유래했습니다. 답을 떠먹여 주는 대신 정곡을 찌르는 질문으로 생각의 지평을 넓힙니다.</p>
+    <div class="lp-compare2">
+      <div class="lp-card muted">
+        <span class="lp-kicker">CONVENTIONAL METHOD</span><h3>기존의 정답 주입식 논술</h3>
+        <dl><dt>예시 답안 암기와 복제</dt><dd>출제자의 의도를 스스로 묻지 않고, 학원에서 제공한 모범 답안의 문장 틀을 그대로 외워 적용합니다.</dd>
+        <dt>피상적 요약에 머무른 독해</dt><dd>제시문이 전제하고 있는 가치 판단이나 숨은 가정을 검증하지 못한 채 표면의 키워드만 나열합니다.</dd>
+        <dt>변형 논제 앞에서의 경직성</dt><dd>기출 유형에서 조금만 벗어나거나 복합 쟁점이 주어지면 논거를 전개할 기준점을 잃어버립니다.</dd></dl>
+      </div>
+      <div class="lp-card accent">
+        <span class="lp-kicker gold">ELENCHOS METHOD</span><h3>엘렝코스의 소크라테스식 문답 학습</h3>
+        <dl><dt>스스로 깨닫게 하는 반문 설계</dt><dd>학습자의 첫 해석에 ‘왜 그 전제가 성립하는가?’를 되묻는 단계별 질문으로 사고의 깊이를 끌어올립니다.</dd>
+        <dt>개념의 본질(아르케)까지 파고드는 독해</dt><dd>‘자유’, ‘정의’, ‘효율’ 같은 핵심 개념이 각 제시문에서 어떻게 다르게 정의되는지 스스로 대조합니다.</dd>
+        <dt>반론을 견디는 자생적 논증력</dt><dd>예상 반론을 스스로 제기하고 재반박하는 과정을 훈련해, 어떤 대학의 미지 논제에도 흔들리지 않습니다.</dd></dl>
+      </div>
+    </div>
+    <div class="lp-phases">
+      <div class="lp-card"><span class="lp-kicker">PHASE 01 · QUESTIONING</span><h3>전제 의심하기</h3><p>제시문과 자신의 직관 속에 숨겨진 암묵적 가정을 질문으로 드러내어 생각의 출발점을 명료히 합니다.</p></div>
+      <div class="lp-card"><span class="lp-kicker">PHASE 02 · REFUTATION</span><h3>논리 공백 검증</h3><p>반례와 대립 관점을 마주하며 기존 주장의 모순과 비약을 스스로 발견하고 수정합니다.</p></div>
+      <div class="lp-card"><span class="lp-kicker">PHASE 03 · SYNTHESIS</span><h3>자기 논증 확립</h3><p>검증을 통과한 근거만을 엮어 타당한 논거와 독창적인 통찰이 살아 있는 답안을 완성합니다.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- SECTION 02 -->
+<section class="lp-sec alt" id="roadmap">
+  <div class="lp-wrap">
+    <div class="lp-kicker">SECTION 02 · CURRICULUM ROADMAP</div>
+    <h2 class="lp-serif">생각의 뿌리를 내리는 ‘기초 다지기’에서<br>실전을 돌파하는 ‘실전학습’까지</h2>
+    <p class="lp-lead">엘렝코스 논술학습은 두 개의 핵심 트랙으로 이어집니다. 트랙과 단계를 선택해 각 과정의 학습 목표, 소크라테스식 문답 방식, 세부 단계를 직접 탐색해 보세요.</p>
+    <div class="lp-tracks">
+      {% for tr in tracks %}
+      <div class="lp-card lp-trackcard">
+        <span class="lp-kicker">TRACK 0{{ tr.no }} · {{ tr.en }} · {{ tr.stages|length }} CORE STAGES</span>
+        <h3>{{ tr.name }}</h3>
+        <p class="lp-small">{{ tr.target }}</p>
+        <div class="lp-flow">{% for s in tr.stages %}<button type="button" class="lp-node" data-stage="{{ s.id }}" onclick="lpStage('{{ s.id }}')">{{ s.name }}</button>{% if not loop.last %}<span class="lp-arrow">▶</span>{% endif %}{% endfor %}</div>
+      </div>
+      {% endfor %}
+    </div>
+    <div class="lp-stages">
+      {% for s in stages %}
+      <article class="lp-card lp-stage{{ ' on' if loop.first }}" id="stage-{{ s.id }}" data-id="{{ s.id }}">
+        <div class="lp-stage-top">
+          <span class="lp-kicker">TRACK 0{{ s.track }} · {{ s.en }} · STAGE 0{{ s.no }}</span>
+          {% if s.ready %}<span class="lp-tag ok">운영 중</span>{% else %}<span class="lp-tag soon">2027 하반기 개설</span>{% endif %}
+        </div>
+        <h3 class="lp-serif">{{ s.name }}</h3>
+        <p class="lp-small">{{ s.lead }}</p>
+        <div class="lp-two">
+          <div><span class="lp-kicker">OBJECTIVE · 핵심 학습 목표</span><p>{{ s.objective }}</p></div>
+          <div><span class="lp-kicker">METHODOLOGY · 엘렝코스 훈련 방식</span><p>{{ s.method }}</p></div>
+        </div>
+        <ol class="lp-steps">{% for x in s.steps %}<li>{{ x }}</li>{% endfor %}</ol>
+        <blockquote><span class="lp-kicker gold">이 단계에서 엘렝코스가 던지는 핵심 질문</span>“{{ s.question }}”</blockquote>
+        {% if s.ready %}<a class="lp-btn primary sm" href="/login">{{ s.name }} 시작하기</a>{% endif %}
+      </article>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<!-- SECTION 03 -->
+<section class="lp-sec" id="lab">
+  <div class="lp-wrap">
+    <div class="lp-kicker">SECTION 03 · SOCRATIC DIALOGUE LAB</div>
+    <h2 class="lp-serif">엘렝코스는 답을 주지 않습니다 —<br>직접 문답의 과정을 체험해 보세요</h2>
+    <p class="lp-lead">논제를 고르고 자신의 초기 생각을 입력하거나 예시 입장을 선택해 보세요. 엘렝코스가 어떻게 질문으로 생각의 빈틈을 짚고 논증을 키워 주는지 3단계 대화로 확인할 수 있습니다.</p>
+    <div class="lp-labgrid">
+      <div>
+        <span class="lp-kicker">STEP 01 · SELECT TOPIC</span><h3 class="lp-h3">탐구할 논제를 선택하세요</h3>
+        {% for k, tp in topics.items() %}
+        <form hx-post="/lab" hx-target="#lab-console" hx-swap="outerHTML" class="lp-topic-f">
+          <input type="hidden" name="topic" value="{{ k }}"><input type="hidden" name="reset" value="1">
+          <button class="lp-topic{{ ' on' if k == topic }}" onclick="document.querySelectorAll('.lp-topic').forEach(b=>b.classList.remove('on'));this.classList.add('on')"><span class="lp-kicker">{{ tp.field }}</span>{{ tp.q }}</button>
+        </form>
+        {% endfor %}
+        <div class="lp-card principle"><span class="lp-kicker gold">ELENCHOS PRINCIPLE</span><p>이 체험은 모범 답안을 제시하지 않습니다. 학습자의 초기 주장을 받아 <b>전제 점검 → 반례 직면 → 논증 재구성</b>의 순서로 질문을 던집니다.</p></div>
+      </div>
+      {% include "_lab.html" %}
+    </div>
+  </div>
+</section>
+
+<!-- SECTION 04 -->
+<section class="lp-sec alt" id="finder">
+  <div class="lp-wrap">
+    <div class="lp-kicker">SECTION 04 · DIAGNOSTIC FINDER</div>
+    <h2 class="lp-serif">지금 나에게 가장 필요한 엘렝코스 트랙은 어디일까요?</h2>
+    <p class="lp-lead">현재 논술 준비 상태와 가장 어려운 지점을 선택하면, 2개 핵심 트랙 중 최적의 출발 단계와 주간 학습 리듬을 제안해 드립니다.</p>
+    <form class="lp-card lp-finder" hx-post="/finder" hx-target="#finder-out" hx-swap="outerHTML">
+      {% for name, q, opts in finder %}
+      <fieldset><legend>{{ loop.index }}. {{ q }}</legend>
+        <div class="lp-opts">{% for v, label in opts %}<label class="lp-opt"><input type="radio" name="{{ name }}" value="{{ v }}" {{ 'checked' if loop.first }}><span>{{ label }}</span></label>{% endfor %}</div>
+      </fieldset>
+      {% endfor %}
+      <button class="lp-btn primary">추천 출발점 확인하기</button>
+      <div id="finder-out"></div>
+    </form>
+  </div>
+</section>
+
+<footer class="lp-foot">
+  <div class="lp-wrap">
+    <div class="lp-kicker">ELENCHOS · SOCRATIC ESSAY PLATFORM</div>
+    <p class="lp-serif lp-foot-q">“답을 주지 않는다. 질문으로 당신의 생각을 키운다.”</p>
+    <p>소크라테스의 문답법, 엘렝코스 — 스스로 생각하는 힘에서 지혜가 시작된다.</p>
+    <p class="lp-small"><b>CURRICULUM ARCHITECTURE</b> · 기초 다지기 트랙: 기초 다지기 ▶ 아르케 과정 ▶ 논술학습 6단계 · 실전학습 트랙: 대학별 기출문제 풀기 ▶ 대학별 모의문제 풀기</p>
+    <p class="lp-small">© 엘렝코스(elenchos) · 소크라테스식 문답법에 기반한 AI 튜터 논술학습 시스템 · 아이콘 <a href="https://game-icons.net" target="_blank" rel="noopener">game-icons.net</a> (CC BY 3.0)</p>
+  </div>
+</footer>
+<script>
+function lpStage(id, jump) {
+  document.querySelectorAll('.lp-stage').forEach(function (el) { el.classList.toggle('on', el.dataset.id === id); });
+  document.querySelectorAll('.lp-node').forEach(function (el) { el.classList.toggle('on', el.dataset.stage === id); });
+  if (jump) { var t = document.getElementById('stage-' + id); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+}
+lpStage('basic');
+</script>
+</body>
+</html>

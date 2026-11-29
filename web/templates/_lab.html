@@ -1,0 +1,39 @@
+<div class="lp-console" id="lab-console">
+  <div class="lp-console-head">
+    <div><span class="lp-kicker">STEP 02 · DIALOGUE CONSOLE</span><b>{{ t.title }}</b></div>
+    <form hx-post="/lab" hx-target="#lab-console" hx-swap="outerHTML">
+      <input type="hidden" name="topic" value="{{ topic }}"><input type="hidden" name="reset" value="1">
+      <button class="lp-btn ghost sm">대화 초기화</button>
+    </form>
+  </div>
+  <div class="lp-log">
+    <div class="lp-msg tutor"><div class="lp-who">엘렝코스 · 논제 제시</div>
+      논제: “{{ t.q }}” — 먼저 정답을 찾으려 하지 말고, 지금 떠오르는 당신의 직관적 입장을 한 문장으로 적어 보거나 아래 예시 입장을 선택해 주세요.</div>
+    {% for turn in turns %}
+    <div class="lp-msg me">{{ turn.me }}</div>
+    {% if turn.q %}<div class="lp-msg tutor"><div class="lp-who">{{ turn.q.phase }}</div>{{ turn.q.text }}</div>{% endif %}
+    {% endfor %}
+  </div>
+  {% if done %}
+  <div class="lp-done">
+    <div class="lp-kicker gold">세 번의 질문을 지나온 당신의 생각</div>
+    <div class="lp-compare">
+      <div><span>처음 생각</span><p>{{ turns[0].me }}</p></div>
+      <div><span>다시 세운 주장</span><p>{{ turns[-1].me }}</p></div>
+    </div>
+    <p class="lp-note">엘렝코스는 모범 답안을 보여 주지 않습니다. 처음 생각과 다시 세운 주장 사이의 거리가 바로 당신의 사고가 자란 자리입니다. 실제 학습에서는 이 과정을 실제 출제 문제로 0단계부터 6-3단계까지 이어 갑니다.</p>
+    <a class="lp-btn primary" href="/login">문답식 논술 시작하기</a>
+  </div>
+  {% else %}
+  <form class="lp-input" hx-post="/lab" hx-target="#lab-console" hx-swap="outerHTML">
+    <input type="hidden" name="topic" value="{{ topic }}">
+    {% for h in hidden %}<input type="hidden" name="a{{ loop.index0 }}" value="{{ h }}">{% endfor %}
+    <label class="lp-label" for="lab-text">{% if n == 0 %}내 생각 한 줄 작성하기 (또는 아래 예시 입장 클릭){% elif n < 3 %}질문에 내 말로 답하기{% else %}조건을 붙여 주장을 다시 써 보기{% endif %}</label>
+    {% if error %}<div class="lp-error">{{ error }}</div>{% endif %}
+    <textarea id="lab-text" name="text" rows="2" maxlength="300" placeholder="{% if n == 0 %}예: 인간의 고유성은 스스로 질문을 던지고 책임을 지는 능력에 있다고 생각합니다.{% else %}정답을 찾지 말고, 지금 생각을 그대로 적어 보세요.{% endif %}"></textarea>
+    {% if n == 0 %}<div class="lp-samples">{% for smp in t.samples %}<button type="button" class="lp-chip" onclick="document.getElementById('lab-text').value=this.dataset.v" data-v="{{ smp }}">“{{ smp }}”</button>{% endfor %}</div>{% endif %}
+    <button class="lp-btn primary">{% if n == 0 %}엘렝코스 질문 받기{% else %}답하고 다음 질문 받기{% endif %}</button>
+    <span class="lp-step">{{ [n, 3]|min }} / 3 질문</span>
+  </form>
+  {% endif %}
+</div>

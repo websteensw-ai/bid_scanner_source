@@ -211,14 +211,6 @@ def healthz_ai(t: str = ""):
     return JSONResponse({"ok": True, **out})
 
 
-@app.get("/")
-def index(request: Request):
-    user = current_user(request)
-    if not user:
-        return redirect("/login")
-    return redirect("/mvp" if user["role"] in ("student", "admin") else "/teacher/mvp")
-
-
 @app.get("/login", response_class=HTMLResponse)
 def login_page(request: Request):
     if current_user(request):
@@ -566,9 +558,11 @@ def quality(request: Request, report: str | None = None, all_cases: int = 0):
 # ---------- 6단계 논술학습 MVP ----------
 from web import accounts as _accounts  # noqa: E402  (헬퍼 정의 뒤에 불러와야 순환 참조가 풀린다)
 from web import email_auth as _email_auth  # noqa: E402
+from web import landing as _landing  # noqa: E402
 from web import mvp as _mvp  # noqa: E402
 from web import think as _think  # noqa: E402
 
+app.include_router(_landing.router)
 app.include_router(_mvp.router)
 app.include_router(_think.router)
 app.include_router(_accounts.router)

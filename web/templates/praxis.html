@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}실전학습 트랙 · 엘렝코스{% endblock %}
+{% block content %}
+<div class="nx-eyebrow">TRACK 02 · PRAXIS</div>
+<h1 class="h1">실전학습 트랙</h1>
+<p class="muted">대학별 논술 전형 실전 시험을 앞둔 수험생을 위한 과정이에요. <b>2027년 하반기</b>에 열려요. 그전까지는 기초 다지기 트랙의 <a href="/mvp">논술학습 6단계</a>로 답안 완성 과정을 다져 두세요.</p>
+{% set tr = tracks[1] %}
+<div class="grid2 mt">
+  {% for s in tr.stages %}
+  <section class="card">
+    <div class="nx-label">STAGE 0{{ s.no }} · 준비 중</div>
+    <h2 class="h2">{{ s.name }}</h2>
+    <p>{{ s.lead }}</p>
+    <p class="small muted"><b>목표</b> {{ s.objective }}</p>
+    <p class="small muted"><b>방식</b> {{ s.method }}</p>
+    <ol class="small">{% for x in s.steps %}<li>{{ x }}</li>{% endfor %}</ol>
+  </section>
+  {% endfor %}
+</div>
+<p class="mt"><a class="btn" href="/intro#roadmap">전체 학습 로드맵 보기</a> {% if user %}<a class="btn primary" href="/mvp">논술학습 6단계로 가기</a>{% endif %}</p>
+{% endblock %}
