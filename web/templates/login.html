@@ -1,39 +1,38 @@
-{% extends "base.html" %}
+{% extends "_auth_base.html" %}
 {% block title %}로그인 · 엘렝코스{% endblock %}
-{% block solo %}
-<div class="login-grid">
-  <section class="nx-brand">
-    <div class="tutor-hello"><img src="/tutor.svg" alt="튜터"><div class="bubble">반가워요! 나는 여러분의 논술 튜터예요.<br>답을 알려 주는 대신, 같이 묻고 생각해 볼게요.</div></div>
-    <div class="nx-eyebrow">엘렝코스 · 소크라테스식 문답법에 기반한 AI 튜터 논술학습 시스템</div>
-    <h1>읽고, 잇고,<br>내 글로 세우기.</h1>
-    <p>다섯 가지 학습 주제로 본격 논술 학습을 준비해요. 먼저 스스로 해 보고, 필요한 만큼만 도움을 받아요.</p>
-    <div class="nx-feature"><div class="i">{{ icon('scroll-quill') }}</div><div><b>먼저 스스로 해 보기</b><span>답을 미리 알려 주지 않고, 내가 쓴 답에 맞춰 질문해요</span></div></div>
-    <div class="nx-feature"><div class="i">{{ icon('ionic-column') }}</div><div><b>필요한 만큼만 도움</b><span>질문 → 설명 → 시범 순으로, 받은 도움은 따로 기록해요</span></div></div>
-    <div class="nx-feature"><div class="i">{{ icon('laurels') }}</div><div><b>점수가 아닌 성장 기록</b><span>지금 할 수 있는 것과 다음 학습을 알려 줘요</span></div></div>
-    <p><a href="/intro" class="small">← 엘렝코스 소개·문답 체험 보기</a></p>
+{% block body %}
+<div class="lp-auth-grid">
+  <section class="lp-auth-intro">
+    <div class="lp-kicker">SOCRATIC ESSAY ARCHITECTURE · ELENCHOS</div>
+    <h1 class="lp-serif">“답을 주지 않는다.<br>질문으로 당신의 <em>생각</em>을 키운다.”</h1>
+    <p class="lp-sub lp-serif">소크라테스의 문답법, 엘렝코스.</p>
+    <ul class="lp-auth-points">
+      <li><span class="lp-kicker">01 · ELENCHUS</span><b>먼저 스스로 해 보기</b><p>답을 미리 알려 주지 않고, 내가 쓴 답에 맞춰 질문해요.</p></li>
+      <li><span class="lp-kicker">02 · ARCHĒ</span><b>필요한 만큼만 도움</b><p>질문 → 설명 → 시범 순으로, 받은 도움은 따로 기록해요.</p></li>
+      <li><span class="lp-kicker">03 · PRAXIS</span><b>점수가 아닌 성장 기록</b><p>지금 할 수 있는 것과 다음 학습을 알려 줘요.</p></li>
+    </ul>
+    <a class="lp-link" href="/">← 엘렝코스 소개·문답 체험 보기</a>
   </section>
-  <section class="card login-card">
-    <div class="nx-label">시작하기</div>
-    <h2 class="h2">다시 오신 걸 환영해요 </h2>
-    <p class="muted">계정으로 로그인하고 오늘의 논술을 이어 써 보세요.</p>
+  <section class="lp-card lp-login">
+    <span class="lp-kicker gold">SIGN IN · 시작하기</span>
+    <h2 class="lp-serif">다시 오신 걸 환영해요</h2>
+    <p class="lp-small">계정으로 로그인하고 오늘의 논술을 이어 써 보세요.</p>
     {% if settings.test_login_enabled %}
-    <div class="nx-demo">{{ icon('checklist') }} <b>테스트 계정</b>으로 바로 체험할 수 있어요<br>
-      아이디 <code>{{ settings.test_login_id }}</code> &nbsp;비밀번호 <code>{{ settings.test_login_password }}</code></div>
+    <div class="lp-demo"><b>테스트 계정</b>으로 바로 체험할 수 있어요<br>아이디 <code>{{ settings.test_login_id }}</code> &nbsp;비밀번호 <code>{{ settings.test_login_password }}</code></div>
     {% endif %}
-    {% if error %}<div class="alert warn">{{ error }}</div>{% endif %}
-    <form method="post" action="/login/code" hx-boost="false" class="stack">
-      <label class="field"><span>이메일</span>
-        <input name="email" type="email" autocomplete="email" placeholder="name@example.com" required></label>
-      <button class="btn primary block">{{ icon('envelope') }} 인증 코드 받기</button>
+    {% if error %}<div class="lp-error">{{ error }}</div>{% endif %}
+    <form method="post" action="/login/code" class="lp-form">
+      <label><span>이메일</span><input name="email" type="email" autocomplete="email" placeholder="name@example.com" required></label>
+      <button class="lp-btn gold lg">인증 코드 받기</button>
     </form>
-    <p class="muted small">처음이면 자동으로 가입돼요. 메일로 온 6자리 코드를 넣으면 로그인돼요. 비밀번호는 필요 없어요.</p>
-    <details class="mt"><summary class="small">발급받은 아이디로 로그인 (선생님이 만든 계정·테스트 계정)</summary>
-      <form method="post" action="/login" hx-boost="false" class="stack mt">
-        <label class="field"><span>아이디</span><input name="login_id" autocomplete="username" required></label>
-        <label class="field"><span>비밀번호</span><input name="password" type="password" autocomplete="current-password" required></label>
-        <button class="btn block">아이디로 로그인</button>
+    <p class="lp-small">처음이면 자동으로 가입돼요. 메일로 온 6자리 코드를 넣으면 로그인돼요. 비밀번호는 필요 없어요.</p>
+    <details class="lp-details"><summary>발급받은 아이디로 로그인 (선생님이 만든 계정·테스트 계정)</summary>
+      <form method="post" action="/login" class="lp-form">
+        <label><span>아이디</span><input name="login_id" autocomplete="username" required></label>
+        <label><span>비밀번호</span><input name="password" type="password" autocomplete="current-password" required></label>
+        <button class="lp-btn ghost lg">아이디로 로그인</button>
       </form>
-      <p class="muted small">비밀번호를 잊었으면 선생님께 초기화를 부탁하세요.</p>
+      <p class="lp-small">비밀번호를 잊었으면 선생님께 초기화를 부탁하세요.</p>
     </details>
   </section>
 </div>

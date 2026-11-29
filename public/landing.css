@@ -206,3 +206,38 @@ html { background: #0F1A2C; }
   .lp-msg { max-width: 100%; }
   .lp-btn.lg { width: 100%; }
 }
+
+/* 로그인·인증 코드 화면 (같은 어두운 시안) */
+.lp-auth-main { padding: 64px 0 80px; }
+.lp-auth-grid { display: grid; grid-template-columns: 1.05fr .95fr; gap: 56px; align-items: center; }
+.lp-auth-intro h1 { font-size: clamp(2rem, 3.6vw, 3.3rem); line-height: 1.3; color: var(--text); margin: .4rem 0 1rem; font-weight: 500; }
+.lp-auth-intro h1 em { font-style: normal; color: var(--gold); border-bottom: 2px solid var(--gold-line); }
+.lp-auth-points { list-style: none; padding: 0; margin: 1.6rem 0; border-top: 1px solid var(--line); }
+.lp-auth-points li { padding: 1rem 0; border-bottom: 1px solid var(--line); }
+.lp-auth-points .lp-kicker { font-size: .74rem; margin-bottom: .2rem; }
+.lp-auth-points b { color: var(--text); }
+.lp-auth-points p { margin: .2rem 0 0; color: var(--text-2); font-size: .95rem; }
+.lp-login { padding: 2.2rem 2rem; border-color: var(--line-2); box-shadow: 0 20px 60px rgba(0,0,0,.25); }
+.lp-login h2 { font-family: var(--serif); font-weight: 500; font-size: 1.8rem; margin: .2rem 0 .5rem; color: var(--text); }
+.lp-login-solo { max-width: 520px; margin: 0 auto; }
+.lp-demo { border: 1px dashed var(--gold-line); background: var(--gold-soft); border-radius: 4px; padding: .8rem 1rem; margin: 1rem 0; color: var(--text-2); }
+.lp-demo b { color: var(--text); }
+.lp code { font-family: var(--mono); background: rgba(12,22,38,.7); border: 1px solid var(--line-2); border-radius: 3px; padding: .05rem .4rem; color: var(--gold); }
+.lp-form { display: flex; flex-direction: column; gap: .8rem; margin: 1rem 0; }
+.lp-form label { display: flex; flex-direction: column; gap: .35rem; font-size: .92rem; font-weight: 600; color: var(--text-2); }
+.lp-form input { font: inherit; font-size: 1rem; padding: .8rem 1rem; border: 1px solid var(--line-2); border-radius: 4px; color: var(--text); background: rgba(12,22,38,.7); }
+.lp-form input::placeholder { color: var(--muted); }
+.lp-form input:focus { outline: 2px solid var(--gold-line); border-color: var(--gold); }
+.lp-otp { font-family: var(--mono) !important; font-size: 1.6rem !important; letter-spacing: .4em; text-align: center; }
+.lp-details { margin-top: 1rem; border-top: 1px solid var(--line); padding-top: 1rem; }
+.lp-details summary { cursor: pointer; font-weight: 600; color: var(--text); }
+.lp-ok { font-size: .9rem; color: var(--ok); background: rgba(124,197,161,.08); border: 1px solid rgba(124,197,161,.35); border-radius: 3px; padding: .45rem .8rem; margin: .6rem 0; }
+.lp-login .lp-error { margin: .6rem 0; }
+@media (max-width: 860px) {
+  .lp-auth-grid { grid-template-columns: 1fr; gap: 32px; }
+  .lp-auth-main { padding: 32px 0 56px; }
+  .lp-auth-intro { order: 2; }
+  .lp-login { padding: 1.6rem 1.2rem; }
+}
+.lp-auth { margin-left: auto; }
+.lp-auth-grid > *, .lp-hero-grid > * { min-width: 0; }

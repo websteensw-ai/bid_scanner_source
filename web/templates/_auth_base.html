@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}엘렝코스{% endblock %}</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Noto+Serif+KR:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="/landing.css">
+</head>
+<body class="lp">
+<header class="lp-gnb">
+  <div class="lp-wrap lp-gnb-in">
+    <a href="/" class="lp-logo"><svg class="lp-emblem" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="20" cy="20" r="11" fill="none" stroke="currentColor" stroke-width="1" opacity=".7"/><path d="M20 4v8M20 28v8M4 20h8M28 20h8" stroke="currentColor" stroke-width="1.4"/><circle cx="20" cy="20" r="3.2" fill="currentColor"/></svg><span><b>엘렝코스</b><small>ELENCHOS</small></span></a>
+    <div class="lp-auth"><a class="lp-btn ghost" href="/#roadmap">로드맵 보기</a><a class="lp-btn gold" href="/#lab">질문 체험하기</a></div>
+  </div>
+</header>
+<main class="lp-auth-main">
+  <div class="lp-wrap">{% block body %}{% endblock %}</div>
+</main>
+</body>
+</html>
