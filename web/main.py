@@ -55,7 +55,7 @@ env.globals.update(level_label=level_label, CRITERION_PLAIN=CRITERION_PLAIN, CRI
                    SUPPORT_LABEL=SUPPORT_LABEL, SupportType=SupportType, Criterion=Criterion,
                    count_chars=count_chars)
 
-ROLE_LABEL = {"student": "학생", "teacher": "교사", "admin": "관리자"}
+ROLE_LABEL = {"student": "학생", "teacher": "교사", "designer": "교육설계자", "admin": "관리자"}
 STATUS_LABEL = {"todo": "시작 전", "active": "진행 중", "paused": "잠시 멈춤", "done": "완료"}
 KIND_TAG = {"direction": "생각해 볼 질문", "explanation": "설명", "demo": "시범 (다른 글)",
             "guide": "과제 안내", "vocab": "어휘 뜻", "structure": "비교표", "confirm": "확인 질문",
@@ -511,7 +511,7 @@ def records_flag(request: Request, student: str = Form(...), index: int = Form(.
 # ---------- 교사: 자료 관리 ----------
 @app.get("/teacher/content", response_class=HTMLResponse)
 def content_admin(request: Request, version: str | None = None, tab: str = "bundles"):
-    require(request, "teacher")
+    require(request, "designer")
     versions = available_versions()
     ver = version if version in versions else active_version()
     pack = load_pack(ver)
@@ -523,7 +523,7 @@ def content_admin(request: Request, version: str | None = None, tab: str = "bund
 
 @app.post("/teacher/content/status")
 def content_status(request: Request, item: str = Form(...), status: str = Form(...), note: str = Form("")):
-    user = require(request, "teacher")
+    user = require(request, "designer")
     if user.get("is_demo"):
         return render(request, "message.html", title="테스트 계정에서는 바꿀 수 없어요",
                       body="자료 사용 중지는 모든 학생에게 적용되므로 정식 교사 계정에서만 할 수 있어요.", status_code=403)
@@ -540,7 +540,7 @@ REPORT_NAMES = {"latest_llm.json": "최신 · 언어 모델 분석기", "latest_
 
 @app.get("/teacher/quality", response_class=HTMLResponse)
 def quality(request: Request, report: str | None = None, all_cases: int = 0):
-    require(request, "teacher")
+    require(request, "designer")
     from evals.report import LABEL
 
     files = sorted(REPORTS.glob("*.json"), key=lambda p: (p.name not in REPORT_NAMES,

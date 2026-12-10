@@ -568,3 +568,33 @@ def test_old_attempt_without_new_stages_loads(client, phase):
         assert r.status_code == 200, (url, r.text[-500:])
     e2 = MvpEngine(c.mem.load(sid), ai.get_roles(demo=True))
     assert e2.attempt.current in ("6.2", "6.3") and "6.3" in e2.attempt.stages
+
+
+def test_go_back_to_skipped_goal_and_previous_stage():
+    """연습 단계는 자유롭게 오간다: 건너뛴 목표·앞 단계로 돌아가 다시 하고, 원래 하던 단계로 돌아온다."""
+    from src.learning.state import LearnerState
+    from src.mvp import ai as roles_mod
+    from src.mvp.engine import MvpEngine
+
+    eng = MvpEngine(LearnerState(student_id="t-back"), roles_mod.get_roles(demo=True))
+    a = eng.start()
+    a.onboarded = True
+    card0 = eng.cards.get("0")
+    eng.skip_subgoal()
+    first = card0.subgoals[0].id
+    assert a.stages["0"].subgoals[first].status == "skipped"
+    eng.reopen("0", first)
+    r = a.stages["0"]
+    assert r.subgoals[first].status == "not_yet" and r.subgoal_idx == 0 and r.status == "in_progress"
+    # 0단계를 건너뛰기로 끝내고 1단계로 넘어간 뒤, 0단계로 돌아갔다가 원래 단계로 복귀
+    for _ in card0.subgoals:
+        if a.stages["0"].status == "in_progress" and a.stages["0"].subgoal_idx < len(card0.subgoals):
+            eng.skip_subgoal()
+    eng._complete_stage(a.stages["0"])
+    assert a.current == "1"
+    eng.reopen("0")
+    assert a.current == "0" and a.stages["0"].status == "in_progress"
+    assert eng.frontier() == "1"
+    eng.go_front()
+    assert a.current == "1"
+    assert eng.can_go_back()

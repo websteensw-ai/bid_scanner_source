@@ -251,7 +251,8 @@ def _stage_ctx(eng: MvpEngine, sid: str, error: str | None = None) -> dict:
     sg = card.subgoals[r.subgoal_idx] if r.subgoal_idx < len(card.subgoals) else None
     return {**base_ctx(eng), "card": card, "run": r, "subgoal": sg, "cands": cands, "error": error,
             "prior": eng.prior_outputs(sid), "recap": eng.recap() if a.current == sid else "",
-            "readonly": a.current != sid}
+            "readonly": a.current != sid, "can_back": eng.can_go_back(), "frontier": eng.frontier(),
+            "skipped": [s for s in card.subgoals if r.subgoals[s.id].status == "skipped"]}
 
 
 @router.get("/mvp/stage/{sid}", response_class=HTMLResponse)
@@ -304,6 +305,33 @@ def mvp_skip(request: Request, sid: str):
     return _partial_or_page(request, eng, sid)
 
 
+@router.post("/mvp/stage/{sid}/reopen")
+def mvp_reopen(request: Request, sid: str, sg: str = Form("")):
+    """앞 단계나 건너뛴 목표로 돌아가 다시 하기 (6단계 제출 전까지)."""
+    user = require(request, "student")
+    eng = load(user)
+    if not eng.attempt:
+        return redirect("/mvp")
+    try:
+        eng.reopen(sid, sg or None)
+    except MvpError as e:
+        return render(request, "mvp_stage.html", **_stage_ctx(eng, sid, str(e)))
+    persist(eng, user)
+    return redirect(stage_href(sid))
+
+
+@router.post("/mvp/front")
+def mvp_front(request: Request):
+    """다시 하던 단계를 두고 원래 하던 단계로."""
+    user = require(request, "student")
+    eng = load(user)
+    if not eng.attempt:
+        return redirect("/mvp")
+    eng.go_front()
+    persist(eng, user)
+    return redirect(stage_href(eng.attempt.current))
+
+
 @router.post("/mvp/stage/{sid}/summary")
 async def mvp_summary(request: Request, sid: str):
     user = require(request, "student")
@@ -330,6 +358,9 @@ def mvp_write(request: Request):
     a = eng.attempt
     if not a or a.stages["6"].status == "locked":
         return redirect("/mvp")
+    if a.current != "6" and a.stages["6"].status == "in_progress":   # 앞 단계를 다시 하다가 원고지로 돌아옴
+        eng.go_front()
+        persist(eng, user)
     return render(request, "mvp_write.html", **base_ctx(eng), card=eng.cards.get("6"),
                   outline=eng.prior_outputs("6"), body=a.temp_draft, ind=a.draft("independent"),
                   pre=a.draft("pre_revision"), sub=a.draft("submitted"), sc=a.selfcheck,

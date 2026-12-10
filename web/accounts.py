@@ -295,7 +295,7 @@ def class_new_code(request: Request, class_id: str = Form(...)):
 def set_role(request: Request, account_id: str = Form(...), role: str = Form(...)):
     """관리자가 가입한 사용자에게 교사·관리자 권한을 준다."""
     user = require(request, "admin")
-    if user.get("is_demo") or user["role"] != "admin" or role not in ("student", "teacher", "admin"):
+    if user.get("is_demo") or user["role"] != "admin" or role not in ("student", "teacher", "designer", "admin"):
         raise Forbidden()
     if account_id == user["id"] and role != "admin":
         return redirect("/teacher/accounts")          # 스스로 관리자 권한을 내려놓지 못하게

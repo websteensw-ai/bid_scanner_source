@@ -115,3 +115,22 @@ def test_foundation_pages_open_for_real_accounts_without_ai_key(mem):
     login(c, "admin", "admin-pass-1")
     for p in ["/home", "/result", "/review"]:
         assert c.get(p).status_code == 200, p
+
+
+def test_teacher_and_designer_see_different_screens(mem):
+    """지도 교사와 교육설계자는 다른 계정·다른 메뉴로 들어간다."""
+    for aid, lid, role in (("u-t", "teacher1", "teacher"), ("u-d", "designer1", "designer")):
+        mem.account_create(aid, lid, hash_pw("pass-1234"), role, lid, "seed")
+        mem.account_update(aid, {"must_change_pw": False})
+    t = TestClient(app)
+    login(t, "teacher1", "pass-1234")
+    assert t.get("/", follow_redirects=False).headers["location"] == "/teacher/mvp"
+    page = t.get("/teacher/mvp").text
+    assert "지도 교사" in page and "/teacher/knowledge" not in page
+    assert t.get("/teacher/knowledge", follow_redirects=False).status_code in (303, 403)
+    d = TestClient(app)
+    login(d, "designer1", "pass-1234")
+    assert d.get("/", follow_redirects=False).headers["location"] == "/teacher/knowledge"
+    page = d.get("/teacher/knowledge").text
+    assert "교육설계자" in page and "지식자산" in page and "6단계 학급 현황" not in page
+    assert d.get("/teacher/mvp", follow_redirects=False).status_code in (303, 403)

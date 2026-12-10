@@ -21,6 +21,7 @@
   <nav>
     {% set is_student = user.role in ('student','admin') %}
     {% set is_staff = user.role in ('teacher','admin') %}
+    {% set is_designer = user.role in ('designer','admin') %}
     {% if is_student %}
     <div class="navsec">기초 다지기 트랙</div>
     <a href="/home" class="{{ 'on' if path in ('/home', '/result', '/review') or path.startswith(('/learn', '/review')) }}"><span>{{ icon('classical-knowledge') }}</span>① 기초 다지기</a>
@@ -36,10 +37,13 @@
     <a href="/intro" class="{{ 'on' if path == '/intro' }}"><span>{{ icon('scales') }}</span>엘렝코스 소개</a>
     {% endif %}
     {% if is_staff %}
-    <div class="navsec">교사·운영자</div>
+    <div class="navsec">지도 교사</div>
     <a href="/teacher/mvp" class="{{ 'on' if path.startswith('/teacher/mvp') }}"><span>{{ icon('discussion') }}</span>6단계 학급 현황</a>
     <a href="/teacher/accounts" class="{{ 'on' if path.startswith('/teacher/accounts') }}"><span>{{ icon('key') }}</span>계정·학급 관리</a>
     <a href="/teacher/records" class="{{ 'on' if path == '/teacher/records' }}"><span>{{ icon('scroll-quill') }}</span>학습 기록</a>
+    {% endif %}
+    {% if is_designer %}
+    <div class="navsec">교육설계자</div>
     <a href="/teacher/knowledge" class="{{ 'on' if path.startswith('/teacher/knowledge') }}"><span>{{ icon('classical-knowledge') }}</span>지식자산 DB</a>
     <a href="/teacher/content" class="{{ 'on' if path == '/teacher/content' }}"><span>{{ icon('tied-scroll') }}</span>자료 관리</a>
     <a href="/teacher/quality" class="{{ 'on' if path == '/teacher/quality' }}"><span>{{ icon('checklist') }}</span>튜터 품질</a>

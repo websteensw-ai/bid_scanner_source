@@ -31,7 +31,8 @@
         <div class="nx-card-title">{{ t.title }}</div><p class="muted">{{ t.goal }}</p></div>
       <div>
       {% if stt in ('active','paused') or (stt == 'todo' and t == current) %}<a class="btn primary" href="/learn/{{ t.id }}">{{ '이어서 하기' if stt != 'todo' else '시작하기' }}</a>
-      {% elif stt == 'done' %}<a class="btn" href="/learn/{{ t.id }}">내 답 다시 보기</a>{% endif %}
+      {% elif stt == 'done' %}<a class="btn" href="/learn/{{ t.id }}">내 답 다시 보기</a>
+      {% else %}<span class="nx-chip todo">🔒 앞 주제를 마치면 열려요</span>{% endif %}
       </div>
     </div>
   </div>

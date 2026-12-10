@@ -141,7 +141,7 @@ async def think_first(request: Request, topic_id: str):
 # ---------------------------------------------------------------- 교사
 @router.get("/teacher/knowledge", response_class=HTMLResponse)
 def kb_home(request: Request, src: str = ""):
-    require(request, "teacher")
+    require(request, "designer")
     kb = knowledge()
     sel = next((s for s in kb.sources if s.id == src), None)
     return render(request, "knowledge.html", kb=kb, st=kb.stats(), pilot=kb.pilot_progress(), sel=sel,
@@ -150,7 +150,7 @@ def kb_home(request: Request, src: str = ""):
 
 @router.post("/teacher/knowledge/structure", response_class=HTMLResponse)
 async def kb_structure(request: Request):
-    user = require(request, "teacher")
+    user = require(request, "designer")
     form = await request.form()
     kb = knowledge()
     title, text = str(form.get("title", "")).strip(), str(form.get("text", "")).strip()
@@ -167,7 +167,7 @@ async def kb_structure(request: Request):
 
 @router.get("/teacher/knowledge/template.yaml")
 def kb_template(request: Request):
-    require(request, "teacher")
+    require(request, "designer")
     body = (_main.ROOT / "content" / "knowledge" / "README.md").read_text(encoding="utf-8")
     return Response(body, media_type="text/markdown; charset=utf-8",
                     headers={"Content-Disposition": "attachment; filename=knowledge_template.md"})

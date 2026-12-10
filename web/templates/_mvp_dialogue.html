@@ -1,7 +1,18 @@
 <div id="dialogue">
   {% if error %}<div class="alert warn">{{ error }}</div>{% endif %}
   {% if recap and run.turns %}<div class="alert info small">{{ icon('bookmark') }} {{ recap }}</div>{% endif %}
-  {% if run.status == 'completed' %}<div class="alert ok">✓ 이 단계는 완료했어요. 앞 단계는 다시 열지 않고, 기록만 볼 수 있어요.</div>{% endif %}
+  {% if run.status == 'completed' %}<div class="alert ok row-between">
+    {% if can_back %}<span>✓ 이 단계는 완료했어요. 다시 생각해 보고 싶으면 돌아가 이어서 할 수 있어요.</span>
+      <form method="post" action="/mvp/stage/{{ card.id }}/reopen" hx-boost="false"><button class="btn">↩ 이 단계로 돌아가 다시 하기</button></form>
+    {% else %}<span>✓ 이 단계는 완료했어요. 6단계 답안을 제출한 뒤라 기록만 볼 수 있어요.</span>{% endif %}</div>{% endif %}
+  {% if not readonly and frontier != card.id and can_back %}<div class="alert info row-between small">
+    <span>{{ icon('bookmark') }} 앞 단계로 돌아와 다시 하고 있어요. 원래 하던 곳은 {{ frontier|replace('6.1','6-1') }}단계예요.</span>
+    <form method="post" action="/mvp/front" hx-boost="false"><button class="btn">원래 하던 단계로 →</button></form></div>{% endif %}
+  {% if not readonly and can_back and skipped and run.status in ('in_progress', 'summarizing') %}<div class="card small">
+    <div class="nx-label">건너뛴 목표 — 언제든 돌아가 다시 할 수 있어요</div>
+    {% for sg in skipped %}<form method="post" action="/mvp/stage/{{ card.id }}/reopen" hx-boost="false" class="row-between">
+      <span>{{ sg.goal }}</span><input type="hidden" name="sg" value="{{ sg.id }}"><button class="btn">↩ 다시 하기</button></form>{% endfor %}
+  </div>{% endif %}
   {% if run.status == 'flagged' %}<div class="alert warn">{{ icon('philosopher-bust') }} 선생님 확인을 기다리고 있어요. 확인 후 이어서 할 수 있어요.</div>{% endif %}
   {% if METHOD_VIEW %}
   <details class="method-panel" open><summary>{{ icon('scales') }} 이 단계의 방법 · {{ card.id|replace('6.1','6-1') }}단계 {{ card.name }}</summary>

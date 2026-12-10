@@ -167,7 +167,8 @@ def _landing(request: Request, **ctx):
 def index(request: Request):
     user = current_user(request)
     if user:
-        return redirect("/mvp" if user["role"] in ("student", "admin") else "/teacher/mvp")
+        home = {"student": "/mvp", "admin": "/mvp", "designer": "/teacher/knowledge"}
+        return redirect(home.get(user["role"], "/teacher/mvp"))
     return _landing(request)
 
 

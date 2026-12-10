@@ -345,6 +345,62 @@ class MvpEngine:
         r.turns.append(Turn(role="system", text=f"‘{sg.goal}’을 건너뛰었어요. 단계 정리에서 다시 확인해요."))
         self._next_subgoal(r, card)
 
+    # ------------------------------------------------------------------ 뒤로 가기 (연습 단계는 자유롭게 오간다)
+    def can_go_back(self) -> bool:
+        """6단계 답안을 제출하기 전까지는 앞 단계로 돌아가 다시 할 수 있다. 제출본은 실력의 기준점이라 그 뒤에는 기록만 본다."""
+        a = self.attempt
+        return bool(a) and not a.draft("submitted")
+
+    def frontier(self) -> str:
+        """지금까지 열린 단계 가운데 가장 앞선 단계 (원래 하던 곳)."""
+        a = self.need()
+        reached = [sid for sid in self.cards.order() if sid in a.stages and a.stages[sid].status != "locked"]
+        return reached[-1] if reached else a.current
+
+    def reopen(self, sid: str, sg_id: str | None = None) -> None:
+        """앞 단계(또는 건너뛴 하위 목표)로 돌아가 다시 문답한다. 이미 충족한 목표와 확정한 정리는 그대로 둔다."""
+        a = self.need()
+        card = self.cards.get(sid)
+        r = a.stages.get(sid)
+        if card is None or card.kind != "dialogue" or r is None or r.status == "locked":
+            raise MvpError("이 단계는 다시 열 수 없어요.")
+        if r.status == "flagged":
+            raise MvpError("선생님 확인을 기다리는 단계예요.")
+        if not self.can_go_back():
+            raise MvpError("6단계 답안을 제출한 뒤에는 앞 단계를 다시 열 수 없어요. 기록은 계속 볼 수 있어요.")
+        idx = []
+        for i, s in enumerate(card.subgoals):
+            rec = r.subgoals[s.id]
+            if sg_id:
+                if s.id == sg_id and rec.status != "met":
+                    if rec.status == "skipped":
+                        rec.status = "not_yet"
+                    idx.append(i)
+            elif rec.status == "skipped":
+                rec.status = "not_yet"
+                idx.append(i)
+        if sg_id and not idx:
+            raise MvpError("다시 할 목표가 없어요.")
+        a.current = sid
+        r.status, r.finished_at, r.rung = "in_progress", None, 0
+        if idx:
+            r.subgoal_idx = idx[0]
+        else:
+            self._next_subgoal(r, card)          # 모든 목표를 이미 충족했으면 단계 정리를 다시 고칠 수 있게 연다
+        goal = card.subgoals[r.subgoal_idx].goal if r.subgoal_idx < len(card.subgoals) else "이 단계의 생각"
+        r.turns.append(Turn(role="system", text=f"앞으로 돌아와 다시 생각해요: ‘{goal}’"))
+        self.audit("student", "reopen", f"{sid}:{sg_id or 'stage'}")
+
+    def go_front(self) -> str:
+        """다시 하던 단계를 두고 원래 하던 단계로 돌아간다."""
+        a = self.need()
+        cur = a.stages.get(a.current)
+        if cur and cur.status == "in_progress" and cur.outputs and cur.outputs[-1].verdict == "pass" \
+                and all(x.status in ("met", "skipped") for x in cur.subgoals.values()):
+            cur.status, cur.finished_at = "completed", now()
+        a.current = self.frontier()
+        return a.current
+
     # ------------------------------------------------------------------ 단계 정리 (4장)
     def summary_candidates(self) -> dict[str, tuple[str, int | None]]:
         """칸마다 학생이 대화 중 직접 한 말을 후보로. AI 발화는 후보가 될 수 없다."""
@@ -428,6 +484,9 @@ class MvpEngine:
         if nxt:
             a.current = nxt
             n = a.stages[nxt]
+            if n.status == "completed":                          # 앞 단계를 다시 한 뒤 → 원래 하던 단계로
+                a.current = self.frontier()
+                return
             if n.status == "locked":
                 n.status, n.started_at = "in_progress", now()
                 if self.cards.get(nxt).kind == "dialogue":
