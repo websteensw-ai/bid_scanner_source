@@ -100,3 +100,36 @@ def anchor_quote(body: str, start: int, end: int, quote: str) -> tuple[int, int]
     if quote and (i := body.find(quote)) >= 0:
         return i, i + len(quote)
     return None
+
+
+# ---- 문단 가리키기 (수정보완 6: 제시문에 '가-1' 같은 소단락 번호를 붙이지 않는다)
+# 시험지에는 소단락 구분이 없으므로 학생 화면에서는 '(가) 둘째 문단'처럼 몇째 문단으로 말한다.
+# 내부 기록(근거 문단 id)은 계속 '가-2' 형식으로 저장한다.
+ORDINALS = ["첫째", "둘째", "셋째", "넷째", "다섯째", "여섯째", "일곱째", "여덟째", "아홉째", "열째"]
+_LBL = "가나다라마바"
+_ID_REF = re.compile(rf"\(?([{_LBL}])\)?\s*-\s*(\d{{1,2}})(?!\d)(\s*문단)?")
+_WORD_REF = re.compile(rf"\(\s*([{_LBL}])\s*\)\s*(?:의\s*)?({'|'.join(ORDINALS)}|\d{{1,2}}\s*번째|\d{{1,2}})\s*문단")
+
+
+def para_name(ref: str) -> str:
+    """'가-2' → '(가) 둘째 문단'."""
+    m = re.fullmatch(rf"([{_LBL}])-(\d{{1,2}})", ref.strip())
+    if not m:
+        return ref
+    n = int(m.group(2))
+    return f"({m.group(1)}) {ORDINALS[n - 1] if 1 <= n <= len(ORDINALS) else f'{n}번째'} 문단"
+
+
+def find_refs(text: str) -> list[str]:
+    """학생 답에서 근거 문단을 찾아 내부 id('가-2')로. '가-2'와 '(가) 둘째 문단' 두 표기를 모두 받는다."""
+    out = {f"{a}-{int(n)}" for a, n, _ in _ID_REF.findall(text)}
+    for a, w in _WORD_REF.findall(text):
+        w = re.sub(r"\s*번째", "", w)
+        n = ORDINALS.index(w) + 1 if w in ORDINALS else int(w)
+        out.add(f"{a}-{n}")
+    return sorted(out)
+
+
+def humanize_refs(text: str) -> str:
+    """튜터 발화 속 '가-2' 표기를 '(가) 둘째 문단'으로 바꾼다."""
+    return _ID_REF.sub(lambda m: para_name(f"{m.group(1)}-{int(m.group(2))}"), text)

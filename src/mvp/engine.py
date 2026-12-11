@@ -35,7 +35,7 @@ from src.mvp.models import (
 )
 from src.mvp.pack import SUPPORT_LEVELS, load_problem, reflection_items, stage_cards
 from src.mvp.scoring import compute, fix_evidence, merge_runs
-from src.mvp.text import MAX_CELLS, cells_used, containment, official_count, sentences
+from src.mvp.text import MAX_CELLS, cells_used, containment, humanize_refs, official_count, sentences
 
 CIRCLED = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮"
 _FUNCTION_Q = re.compile(r"(글자\s*수|원고지|제출|저장|칸|분량|조건|버튼|시간|줄바꿈|문단|띄어)")
@@ -255,6 +255,7 @@ class MvpEngine:
         for attempt in range(2):                      # 위반 시 한 번 다시 생성
             try:
                 utter, j = tutor.respond(ctx, feedback)
+                utter = humanize_refs(utter)          # 학생 화면에는 '(가) 둘째 문단' (수정보완 6)
             except Exception as e:                    # AI 오류 → 안전한 기본 발화
                 return FALLBACK, TutorJudgment(subgoal_id=ctx.subgoal.id if ctx.subgoal else None,
                                                handoff_note=f"튜터 오류: {e}"), {"ok": False, "reasons": ["error"]}, attempt, rejected

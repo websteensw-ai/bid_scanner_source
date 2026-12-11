@@ -85,7 +85,7 @@ stages:
     outputs:
       - {key: summary_ga, label: (가)의 중심 내용, min_chars: 15}
       - {key: summary_na, label: (나)의 중심 내용, min_chars: 15}
-      - {key: refs, label: 근거 문단 (예 가-2, 나-1), min_chars: 3}
+      - {key: refs, label: "근거 문단 (예: (가) 둘째 문단, (나) 첫째 문단)", min_chars: 3}
 
   - id: "2"
     name: 설명 기준 세우기
@@ -111,7 +111,7 @@ stages:
       - {id: S3-2, goal: 그 사실을 (가)의 기준으로 설명한다}
       - {id: S3-3, goal: 설명이 원문이 허락하는 범위를 넘지 않는지 점검한다}
     outputs:
-      - {key: facts, label: (다)에서 찾은 사실 (문단 번호), min_chars: 10}
+      - {key: facts, label: (다)에서 찾은 사실 (몇째 문단인지), min_chars: 10}
       - {key: explanation, label: (가) 관점의 설명, min_chars: 20}
       - {key: limit, label: 설명의 범위 점검, min_chars: 8}
 

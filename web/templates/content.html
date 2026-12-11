@@ -17,7 +17,17 @@
   <div class="nx-stat"><div class="icon">{{ icon('scroll-unfurled') }}</div><div class="label">학습 묶음</div><div class="value">{{ pack.bundles|length }} <small>개</small></div></div>
   <div class="nx-stat"><div class="icon"></div><div class="label">사용 중지</div><div class="value">{{ suspended|length }} <small>건</small></div></div>
 </div>
-<p class="muted">현재 제시문은 모두 <b>시범용 신규 설계문</b>이에요. 운영 전에 승인된 발췌문으로 교체해야 해요.</p>
+{% set ai_n = pack.excerpts.values()|selectattr('source.origin', 'equalto', 'ai_generated')|list|length %}
+<div class="alert {{ 'warn' if ai_n else 'ok' }}"><b>제시문 출처 현황</b> · 원천지식자산 DB 원문 발췌 {{ pack.excerpts|length - ai_n }}개 · ‘엘렝코스 재구성’(AI 생성) {{ ai_n }}개.
+  {% if ai_n %}신뢰성을 위해 원천 DB 의 실제 원문(박경귀 저작 발췌)으로 교체해야 해요. 교체할 때 제시문마다 출처 종류·저작명·DB 항목 번호를 적으면 학생 화면 표기와 내부 표기가 자동으로 붙어요.{% endif %}</div>
+<details class="card"><summary>출처 표기 규칙 (학생 화면 ↔ DB 내부)</summary>
+  <table class="tbl small"><tr><th>출처 종류</th><th>학생 화면 (제시문 우측 하단)</th><th>DB 내부 표기</th></tr>
+    <tr><td>원천 DB · 출간 저작 발췌</td><td>-엘렝코스, 고전평론 발췌</td><td>-박경귀, &lt;지혜사용설명서&gt; 중 발췌</td></tr>
+    <tr><td>원천 DB · 미출간 원고 발췌</td><td>-엘렝코스, 고전평론 발췌</td><td>-박경귀, 고전평론 중 발췌(미출간 원고)</td></tr>
+    <tr><td>원천 DB 에 없는 자료 재구성</td><td colspan="2">-엘렝코스, 0000에서 재구성</td></tr>
+    <tr><td>저작권료를 주고 구입한 자료</td><td>-엘렝코스, 000 중 발췌</td><td>-홍길동, &lt;000000&gt; 중 발췌</td></tr>
+    <tr><td>원천 DB 에 없어 AI 가 생성</td><td colspan="2">-엘렝코스 재구성</td></tr>
+  </table></details>
 <nav class="tabs"><a href="?tab=bundles&version={{ ver }}" class="{{ 'on' if tab == 'bundles' }}">학습 묶음</a><a href="?tab=excerpts&version={{ ver }}" class="{{ 'on' if tab == 'excerpts' }}">제시문</a></nav>
 {% if tab == 'bundles' %}
   {% for b in pack.bundles.values()|sort(attribute='id')|sort(attribute='order')|sort(attribute='kind', reverse=true) %}
@@ -32,7 +42,8 @@
 {% else %}
   {% for ex in pack.excerpts.values() %}
   <div class="card"><div class="nx-card-meta"><b>{{ ex.id }}</b><span>학생 표기 {{ ex.label }}</span><span>{{ KIND.get(ex.kind, ex.kind) }}</span><span>{{ ' 사용 중지 · ' ~ suspended[ex.id] if ex.id in suspended else '✓ ' ~ ex.status }}</span></div>
-    <p><b>내부 출처</b> · {{ ex.source.title }} {{ ex.source.author }} · {{ ex.source.location }}{% if ex.source.is_sample %} · <b class="warn-t">시범용 신규 설계문</b>{% endif %}</p>
+    <p><b>학생 화면 표기</b> · {{ ex.credit }} &nbsp; <b>DB 내부 표기</b> · {{ ex.source.citation }}{% if ex.source.src_id %} · 원천 DB <code>{{ ex.source.src_id }}</code>{% endif %}</p>
+    <p class="small"><b>내부 메모</b> · {{ ex.source.title }} {{ ex.source.author }} · {{ ex.source.location }}{% if ex.source.origin == 'ai_generated' %} · <b class="warn-t">원천 DB 원문으로 교체 필요</b>{% endif %}</p>
     <p class="muted small">{{ ex.source.note }}<br>사용 위치: {{ used[ex.id]|join(', ') }}</p>
     <details><summary>본문 보기</summary>{% for p in ex.paragraphs %}<p>{{ p }}</p>{% endfor %}</details>{{ toggle(ex.id) }}</div>
   {% endfor %}

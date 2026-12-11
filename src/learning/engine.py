@@ -6,6 +6,9 @@
 정책 (AI 가 아니라 시스템이 처리, Z-049)
 - 최초 수행 전에는 답·해설을 공개하지 않는다 (Z-015). 지원 문구는 승인된 첫 질문·설명·시범만 쓴다.
 - 같은 판단점의 방향 질문은 2회까지. 개념 미이해가 분명하면 바로 설명 → 시범으로 전환 (Z-018)
+- 방향 질문은 고정 문구가 아니라 학생이 방금 쓴 말을 짚는 맞춤 질문으로 한다 (수정보완 5)
+- 한 과제의 답은 5회까지 주고받고, 그래도 완성하지 못하면 선생님이 생각을 정리해 준다 (수정보완 5-1)
+- 과제를 마칠 때마다 튜터가 평가 의견(또는 정리)을 주고, 학생의 응답을 들은 뒤 넘어간다 (수정보완 4)
 - 지원 후 수행은 독립 수행으로 기록하지 않는다 (Z-017, levels.level_after)
 - 충분한 답이면 다음 단계의 같은 기준 확인을 생략한다 (Z-008·L1-012)
 - 독립 확인 단계에서는 어휘 외 도움을 주지 않는다 (L1-018)
@@ -40,8 +43,15 @@ from src.learning.state import (
 )
 
 MAX_DIRECTIONS_PER_POINT = 2
+MAX_ANSWERS = 5             # 같은 과제에 대한 답 주고받기 상한. 넘으면 선생님 정리 (수정보완 5-1)
 OFF_TASK_FLAG_AT = 3        # 무관한 발화가 이 횟수에 이르면 휴식 권유 + 교사 알림 (Z-030·Z-036)
-CONFIRM_QUESTION = "그렇게 생각한 이유를 제시문의 어느 부분에서 찾았는지 한 문장으로 알려 줄래요?"
+CONFIRM_QUESTION = ("방금 쓴 생각을 조금만 더 풀어서 말해 줄래요? "
+                    "제시문의 어떤 내용을 보고 그렇게 생각했는지 궁금해요.")
+ACK_PROMPT = ("선생님 의견에 대해 어떻게 생각해요? 수긍이 되면 ‘네, 이해했어요’를 누르고, "
+              "다른 생각이 있으면 적어 주세요.")
+REVEAL_ACK = "선생님 생각에 어느 정도 동의하나요? 내가 쓴 답과 무엇이 같고 무엇이 다른지도 말해 보세요."
+_DISAGREE = ("아니", "동의 안", "동의하지", "동의 못", "모르겠", "이해가 안", "이해 안", "왜요", "다르다",
+             "다른 생각", "틀렸", "납득")
 CONTENT_SUPPORTS = {SupportType.GUIDE, SupportType.DIRECTION, SupportType.STRUCTURE,
                     SupportType.EXPLANATION, SupportType.DEMO}
 NO_HELP_KINDS = {"draft"}
@@ -65,10 +75,12 @@ def _first_sentence(text: str) -> str:
 
 class Engine:
     def __init__(self, state: LearnerState, analyzer: Analyzer,
-                 suspended: set[str] | None = None):
+                 suspended: set[str] | None = None, require_ack: bool = True, learner_name: str = ""):
         self.state = state
         self.analyzer = analyzer
         self.suspended = suspended or set()     # 사용 중지된 묶음·제시문 id (P-014)
+        self.require_ack = require_ack          # 과제 마무리 때 평가 의견 → 학생 응답 뒤 이동 (수정보완 4)
+        self.learner_name = learner_name
 
     # ---------- 조회 ----------
     def pack(self, session: SessionState | None = None) -> ContentPack:
@@ -189,6 +201,8 @@ class Engine:
         step = self.current_step(session)
         if not step or step.kind in NO_HELP_KINDS:
             return []
+        if session.steps[step.id].awaiting_ack:
+            return []
         opts = ["vocab"] if step.vocab else []
         if step.independent_check or step.allow_one_direction:
             return opts                          # 내용 힌트 없음 (L1-018)
@@ -247,6 +261,9 @@ class Engine:
         step = self.current_step(session)
         ss = session.steps[step.id]
         session.status = "active"
+        if ss.awaiting_ack:
+            self._receive_ack(session, step, ss, answer)
+            return
         try:
             shown = time.mktime(time.strptime(ss.shown_at[:19], "%Y-%m-%dT%H:%M:%S"))
             ss.active_seconds += max(0.0, min(time.time() - shown, 1800))
@@ -281,6 +298,16 @@ class Engine:
             extra["reason"] = note
         self.state.log(f"{step.kind}_saved", session.key, step=step.id, **extra)
         ss.status = "done"
+        b = self.bundle(session)
+        later = b.steps[b.steps.index(step) + 1:]
+        if self.require_ack and not any(s.kind in ("outline", "draft", "self_review") for s in later):
+            # 최종 완성한 글에는 반드시 평가 의견을 주고 학생의 응답을 들은 뒤 넘어간다 (수정보완 4)
+            excerpts = [self.pack(session).excerpts[e] for e in step.excerpts]
+            context = {label: final for label, _first, final in self.carry(session, step)}
+            fb = self.analyzer.review_writing(step, text, excerpts, context)
+            ss.messages.append(Message(role="tutor", text=fb, kind="feedback"))
+            self._await_ack(ss, ACK_PROMPT, step.done_message or "좋아요. 다음 활동으로 넘어가요.")
+            return
         if step.done_message:
             ss.messages.append(Message(role="tutor", text=step.done_message, kind="done"))
         self._advance(session)
@@ -311,7 +338,9 @@ class Engine:
             return
 
         t0 = time.time()
-        diag = diagnose(self.analyzer, step, answer, evidence, choice, excerpts, context)
+        history = [(m.role, m.text) for m in ss.messages if m.role in ("tutor", "student")]
+        diag = diagnose(self.analyzer, step, answer, evidence, choice, excerpts, context,
+                        history=history, no_hint=step.independent_check or step.allow_one_direction)
         ss.ai_wait_seconds += time.time() - t0
         if diag.intent != ANSWER:
             self._handle_non_answer(session, step, ss, answer, diag)
@@ -347,7 +376,7 @@ class Engine:
             lvl = level_after(supports)
             if step.allow_one_direction and content_supports:
                 lvl = min(lvl, Level.MINIMAL)
-            self._complete(session, step, ss, lvl, diag.met)
+            self._complete(session, step, ss, lvl, diag.met, feedback=diag.feedback)
             return
 
         # 부분 충족 기준은 그대로 인정 (다음 단계 생략 판단에 사용)
@@ -357,7 +386,7 @@ class Engine:
         # 2) 독립 확인: 힌트 없이 결과만 기록
         if step.independent_check:
             if diag.uncertain and ss.confirms == 0:
-                self._confirm(session, ss)
+                self._confirm(session, ss, diag.question)
                 return
             self._close_unconfirmed(session, step, ss, diag.met,
                                     "독립 확인에서 이번에는 확인되지 않음", flag=False)
@@ -366,7 +395,7 @@ class Engine:
         # 3) 불확실 → 확인 질문 1회, 그래도 불확실하면 미확인 + 교사 검토
         if diag.uncertain and not diag.concept_gap:
             if ss.confirms == 0:
-                self._confirm(session, ss)
+                self._confirm(session, ss, diag.question)
                 return
             self._close_unconfirmed(session, step, ss, diag.met, "판정 불확실", flag=True)
             return
@@ -376,18 +405,21 @@ class Engine:
         # 4) 재확인(방향 질문 1회 허용)
         if step.allow_one_direction:
             if not content_supports:
-                self._direction(session, step, ss, point)
+                self._direction(session, step, ss, point, diag.question)
                 return
             self._close_unconfirmed(session, step, ss, diag.met, "재확인 수행 미확인", flag=True)
             return
 
-        # 5) 방향 질문 (판단점당 2회) → 설명 → 시범 → 기록 후 이동
+        # 5) 맞춤 질문 (판단점당 2회) → 설명 → 시범 → 다시 맞춤 질문. 답이 5회에 이르면 선생님 정리
+        if len(answered(ss)) >= MAX_ANSWERS:
+            self._close_not_formed(session, step, ss, diag.met)
+            return
         if not diag.concept_gap and ss.directions.get(point, 0) < MAX_DIRECTIONS_PER_POINT:
-            self._direction(session, step, ss, point)
+            self._direction(session, step, ss, point, diag.question)
             return
         if self._escalate(session, step, ss, point):
             return
-        self._close_not_formed(session, step, ss, diag.met)
+        self._direction(session, step, ss, point, diag.question)
 
     # ---------- 답이 아닌 발화 ----------
     def _handle_non_answer(self, session, step: Step, ss: StepState, text: str, diag) -> None:
@@ -437,24 +469,90 @@ class Engine:
         self._support(session, ss, SupportType.REDIRECT, msg, point="off_task")
 
     # ---------- 단계 결과 ----------
-    def _direction(self, session, step: Step, ss: StepState, point: str) -> None:
-        err = next((e for e in step.errors if e.id == point), None)
-        if err and ss.directions.get(point, 0) == 0:
-            q = err.first_question
-        elif err:
-            q = "앞의 질문을 생각하면서, 제시문의 해당 부분을 다시 읽고 문장을 직접 고쳐 볼까요?"
-        else:
-            q = "과제가 묻는 것을 다시 확인해 볼까요? 제시문의 어느 부분이 답의 근거가 되는지 살펴보세요."
+    def _asked(self, ss: StepState, text: str) -> bool:
+        return any(m.role == "tutor" and m.text.strip() == text.strip() for m in ss.messages)
+
+    def _quote(self, ss: StepState) -> str:
+        last = answered(ss)
+        t = (last[-1].text if last else "").strip().replace("\n", " ")
+        return t if len(t) <= 40 else t[:38].rstrip() + "…"
+
+    def _direction(self, session, step: Step, ss: StepState, point: str, question: str = "") -> None:
+        """학생이 쓴 말에서 출발하는 맞춤 질문.
+        AI 질문이 없거나 이미 한 질문이면 승인 문구를 학생 답과 엮어 쓴다."""
+        q = (question or "").strip()
+        if not q or self._asked(ss, q):
+            err = next((e for e in step.errors if e.id == point), None)
+            base = err.first_question if err else \
+                "과제가 묻는 것을 다시 확인해 볼까요? 제시문의 어느 문단이 답의 근거가 되는지 살펴보세요."
+            quote = self._quote(ss)
+            q = base
+            if self._asked(ss, q) or ss.directions.get(point, 0) > 0:
+                q = (f"지금 ‘{quote}’라고 썼어요. 이 문장을 제시문과 나란히 놓고 읽어 보면, "
+                     "제시문이 실제로 말하는 것과 같은 점과 다른 점이 무엇인지 하나씩 짚어 볼까요?")
+                if self._asked(ss, q):
+                    q = (f"‘{quote}’ 가운데 제시문에서 직접 확인할 수 있는 부분과 내가 덧붙인 생각을 "
+                         "나누어 보면 어떻게 될까요? 확인할 수 있는 부분만 남기고 다시 써 보세요.")
+            elif quote:
+                q = f"‘{quote}’라고 썼네요. {base}"
         ss.directions[point] = ss.directions.get(point, 0) + 1
         self._support(session, ss, SupportType.DIRECTION, q, point)
 
-    def _confirm(self, session, ss: StepState) -> None:
+    def _confirm(self, session, ss: StepState, question: str = "") -> None:
+        q = (question or "").strip()
+        if not q or self._asked(ss, q):
+            quote = self._quote(ss)
+            q = (f"‘{quote}’라고 썼는데, 무슨 뜻인지 조금 더 풀어서 말해 줄래요? "
+                 "제시문의 어떤 내용을 보고 그렇게 생각했는지 궁금해요.") if quote else CONFIRM_QUESTION
         ss.confirms += 1
-        ss.supports.append(SupportRecord(type=SupportType.CONFIRM, text=CONFIRM_QUESTION))
-        ss.messages.append(Message(role="tutor", text=CONFIRM_QUESTION, kind="confirm"))
+        ss.supports.append(SupportRecord(type=SupportType.CONFIRM, text=q))
+        ss.messages.append(Message(role="tutor", text=q, kind="confirm"))
         self.state.log("confirm", session.key, step=ss.step_id)
 
-    def _complete(self, session, step: Step, ss: StepState, lvl: Level, met: list[str]) -> None:
+    # ---------- 마무리: 평가 의견·선생님 정리 → 학생 응답 → 이동 (수정보완 4·5-1) ----------
+    def _await_ack(self, ss: StepState, prompt: str, done_text: str) -> None:
+        ss.messages.append(Message(role="tutor", text=prompt, kind="ack_prompt"))
+        ss.awaiting_ack = True
+        ss.pending_done = done_text
+
+    def _finish_step(self, session, ss: StepState, done_text: str) -> None:
+        if self.require_ack:
+            return                                   # 학생 응답(_receive_ack) 뒤에 이동
+        ss.messages.append(Message(role="tutor", text=done_text, kind="done"))
+        self._advance(session)
+
+    def _receive_ack(self, session, step: Step, ss: StepState, text: str) -> None:
+        text = (text or "").strip() or "네, 이해했어요."
+        ss.messages.append(Message(role="student", text=text, kind="agree"))
+        disagree = any(k in text for k in _DISAGREE)
+        if disagree:
+            ss.messages.append(Message(role="tutor", kind="reply",
+                                       text="생각을 솔직하게 말해 줘서 고마워요. 근거가 있는 다른 생각은 "
+                                            "좋은 답이 될 수 있어요. 남겨 준 생각은 선생님도 함께 "
+                                            "살펴볼게요."))
+            self.state.flags.append(Flag(kind="disagree", source=f"{session.key}/{step.id}",
+                                         detail=f"튜터 평가·정리에 대한 학생 의견: {text[:300]}"))
+        self.state.log("ack", session.key, step=step.id, disagree=disagree)
+        ss.awaiting_ack = False
+        ss.messages.append(Message(role="tutor", text=ss.pending_done or "좋아요. 다음 활동으로 넘어가요.",
+                                   kind="done"))
+        ss.pending_done = ""
+        self._advance(session)
+
+    def _reveal(self, session, step: Step, ss: StepState, lead: str) -> None:
+        excerpts = [self.pack(session).excerpts[e] for e in step.excerpts]
+        context = {label: final for label, _first, final in self.carry(session, step)}
+        model = self.analyzer.reveal(step, excerpts, [a.text for a in answered(ss)], context).strip()
+        who = f"{self.learner_name} 학생은 " if self.learner_name else ""
+        text = (f"{lead} 이번 과제는 ‘{step.title}’였죠. {_first_sentence(step.prompt)} "
+                f"정리하자면, {model}")
+        ss.messages.append(Message(role="tutor", text=text, kind="reveal"))
+        self.state.log("reveal", session.key, step=step.id)
+        self._await_ack(ss, who + REVEAL_ACK,
+                        "이 부분은 기록해 두었어요. 필요하면 짧은 보충 학습에서 다시 다뤄요.")
+
+    def _complete(self, session, step: Step, ss: StepState, lvl: Level, met: list[str],
+                  feedback: str = "") -> None:
         ss.level = int(lvl)
         ss.status = "done"
         for c in met:
@@ -462,9 +560,15 @@ class Engine:
         msg = step.done_message or "좋아요. 이 과제를 해냈어요."
         if lvl < Level.INDEPENDENT and not step.independent_check:
             msg += " (도움을 받아 해낸 부분은 다음 활동에서 혼자서도 해 볼 거예요.)"
-        ss.messages.append(Message(role="tutor", text=msg, kind="done"))
         self.state.log("step_done", session.key, step=step.id, level=int(lvl))
-        self._advance(session)
+        if self.require_ack:
+            fb = (feedback or "").strip() or (
+                f"‘{self._quote(ss)}’라고 쓴 답은 과제가 묻는 핵심을 제시문에 근거해 잘 짚었어요. "
+                "다음 활동에서도 이렇게 제시문의 문장과 내 생각을 나란히 놓고 확인해 보세요.")
+            ss.messages.append(Message(role="tutor", text=fb, kind="feedback"))
+            self._await_ack(ss, ACK_PROMPT, msg)
+            return
+        self._finish_step(session, ss, msg)
 
     def _close_not_formed(self, session, step: Step, ss: StepState, met: list[str]) -> None:
         ss.level = int(Level.NOT_FORMED)
@@ -472,24 +576,36 @@ class Engine:
         ss.unresolved = [c.id for c in step.criteria if c.required and c.id not in met]
         for c in ss.unresolved:
             session.met.setdefault(c, int(Level.NOT_FORMED))
-        ss.messages.append(Message(role="tutor", kind="done",
-                                   text="이 부분은 기록해 두고 다음 활동으로 넘어갈게요. "
-                                        "필요하면 짧은 보충 학습에서 다시 다뤄요."))
         self.state.log("step_unresolved", session.key, step=step.id, unresolved=ss.unresolved)
-        self._advance(session)
+        if self.require_ack:
+            name = f"{self.learner_name} 학생이 " if self.learner_name else ""
+            self._reveal(session, step, ss,
+                         f"우리가 답을 찾아 여러 번 문답을 했지만, {name}아직 생각이 덜 정리되었는지 "
+                         "논리적인 문장으로 완성하지 못했네요. 괜찮아요. "
+                         "그럼 이제 선생님 생각을 말해 볼게요.")
+            return
+        self._finish_step(session, ss, "이 부분은 기록해 두고 다음 활동으로 넘어갈게요. "
+                                       "필요하면 짧은 보충 학습에서 다시 다뤄요.")
 
     def _close_unconfirmed(self, session, step: Step, ss: StepState, met: list[str],
                            reason: str, flag: bool) -> None:
         ss.level = None
         ss.status = "done"
         ss.unresolved = [c.id for c in step.criteria if c.required and c.id not in met]
-        ss.messages.append(Message(role="tutor", kind="done",
-                                   text="여기까지 기록해 둘게요. 이 부분은 다음에 다시 확인해요."))
         if flag:
             self.state.flags.append(Flag(kind="uncertain", source=f"{session.key}/{step.id}",
                                          detail=reason))
         self.state.log("step_unconfirmed", session.key, step=step.id, reason=reason)
-        self._advance(session)
+        if self.require_ack:
+            if step.independent_check or step.allow_one_direction:
+                lead = ("이번 과제는 혼자 해 보는 확인이라 결과만 기록해 두었어요. "
+                        "이제 선생님 생각을 말해 볼게요.")
+            else:
+                lead = ("몇 번 이야기를 주고받았지만 아직 생각이 분명하게 정리되지 않았어요. "
+                        "선생님 생각을 말해 볼게요.")
+            self._reveal(session, step, ss, lead)
+            return
+        self._finish_step(session, ss, "여기까지 기록해 둘게요. 이 부분은 다음에 다시 확인해요.")
 
     # ---------- 세션 종료와 기준 갱신 ----------
     def _session_levels(self, session: SessionState) -> dict[str, int | None]:

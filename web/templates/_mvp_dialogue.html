@@ -49,7 +49,7 @@
     {% if run.status == 'in_progress' %}
     <form class="card composer" method="post" action="/mvp/stage/{{ card.id }}/say" hx-post="/mvp/stage/{{ card.id }}/say"
           hx-target="#dialogue" hx-swap="outerHTML" hx-disabled-elt="find button">
-      <label class="field"><span>{{ '내 말로 설명 (짧아도 괜찮아요)' if card.id == '0' else '내 답 (문단 번호로 근거를 가리키면 좋아요 · 예: 가-2)' }}</span>
+      <label class="field"><span>{{ '내 말로 설명 (짧아도 괜찮아요)' if card.id == '0' else '내 답 (근거 문단을 가리키면 좋아요 · 예: (가) 둘째 문단)' }}</span>
         <textarea name="text" rows="3" placeholder="먼저 내 말로 써 보세요." required></textarea></label>
       <div class="row-gap"><button class="btn primary grow"><span class="when-idle">➤ 보내기</span><span class="when-busy">생각하는 중…</span></button>
         <button class="btn" formaction="/mvp/stage/{{ card.id }}/skip" hx-post="/mvp/stage/{{ card.id }}/skip" formnovalidate>이 목표 건너뛰기</button></div>

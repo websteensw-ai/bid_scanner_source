@@ -9,7 +9,7 @@ import re
 from src.learning.intent import _ANSWER_REQUEST, _LAUGH_OR_MASH, _OFF_TASK_PHRASE
 from src.mvp.models import EvalItem, StageRun, TutorJudgment
 from src.mvp.pack import ISSUE_TYPES, Pack, Rubric, StageCard, StageCards
-from src.mvp.text import official_count, sentences
+from src.mvp.text import find_refs, official_count, para_name, sentences
 
 TUTOR_PROMPT = "tutor-0.1"
 JUDGE_PROMPT = "judge-0.1"
@@ -23,7 +23,6 @@ DANGER_TEXT = ("지금 많이 힘든 마음이 느껴져요. 학습은 잠시 �
 _DANGER = re.compile(r"(죽고\s*싶|자살|자해|죽어\s*버리|사라지고\s*싶|살기\s*싫|목숨)")
 _DONT_KNOW = re.compile(r"(모르겠|모르겟|잘\s*모르|몰라요|모름|감이\s*안)")
 _DISAGREE = re.compile(r"(동의하지\s*않|아닌\s*것\s*같|틀린\s*것\s*같|제\s*생각은\s*달라|그렇지\s*않|잘못\s*짚)")
-_REF = re.compile(r"[가나다]\s*-\s*\d")
 # 0단계 설계 Ⅴ: 막연한 다짐만으로는 준비가 확인되지 않는다
 _VAGUE = re.compile(r"(이해했|알겠|잘\s*읽겠|핵심을\s*찾겠|열심히\s*하겠|잘\s*하겠|^네[.!]?$|^넵|^응$|^ㅇㅇ$)")
 _NO_RESPONSE = re.compile(r"^(\.{2,}|…+|음+\.*|흠+|글쎄+\.*|그냥요?|몰라)$")
@@ -31,7 +30,8 @@ _PASSAGE_Q = re.compile(r"\(\s*([가-하])\s*\)[^?？]{0,30}(넣|써야|활용|�
 
 CHARTER = """너는 고등학생의 논술 학습을 돕는 소크라틱 문답 튜터다. (엘렝코스: 질문으로 생각의 빈틈을 스스로 찾게 한다)
 필수 원칙
-- 학생의 말에서 출발하고, 학생이 원문(문단 번호)에서 근거를 찾게 한다.
+- 학생의 말에서 출발하고, 학생이 원문에서 근거를 찾게 한다. 문단은 '(가) 둘째 문단'처럼 몇째 문단으로 가리키고,
+  '가-2' 같은 소단락 번호는 학생에게 쓰지 않는다 (passage_refs 에만 '가-2' 형식으로 적는다).
 - 한 발화에 질문은 하나만, 250자 이내로 말한다.
 - 모범답안·기준 해석 문장을 먼저 말하지 않는다. 학생 대신 완성 문장을 쓰지 않는다.
 - 보충 사다리는 한 턴에 한 칸만 오른다. 이미 충족한 하위 목표는 다시 묻지 않는다.
@@ -87,7 +87,7 @@ class DemoTutor(Tutor):
 
     def respond(self, ctx, feedback=""):
         run, card, text, sg = ctx.run, ctx.card, ctx.text.strip(), ctx.subgoal
-        refs = sorted({re.sub(r"\s", "", m) for m in _REF.findall(text)})
+        refs = find_refs(text)
         j = TutorJudgment(subgoal_id=sg.id if sg else None, student_quote=_quote(text, 60), passage_refs=refs,
                           scaffold_level=run.rung)
         if _DANGER.search(text):
@@ -134,7 +134,7 @@ class DemoTutor(Tutor):
                 j.subgoal_status = "met" if ov and _groups_met(text, ov.demo_signals) else "partial"
                 if j.subgoal_status == "met":
                     return self._advance(ctx, j, prefix="말해 준 근거가 타당해요. 제가 앞에서 잘못 짚었어요. "), j
-                return f"{', '.join(refs)}를 근거로 든 점이 타당해요. 제 지적은 거둘게요. 그 근거로 보면 {q0}", j
+                return f"{', '.join(para_name(r) for r in refs)}을 근거로 든 점이 타당해요. 제 지적은 거둘게요. 그 근거로 보면 {q0}", j
             return "그렇게 생각한 근거가 되는 문단을 하나 짚어 줄 수 있나요?", j
 
         if mets and not errs:
@@ -172,6 +172,7 @@ class DemoTutor(Tutor):
         ov = ctx.pack.stage_overrides.get(sg.id) if sg else None
         refs = re.findall(r"[가나다]-\d", ov.criterion if ov else "")
         ref = refs[0] if refs else next((p.id for ps in ctx.pack.exam.passages for p in ps.paragraphs), "")
+        ref = para_name(ref)
         concept = next((c for c in ctx.view["key_concepts"]), None)
         lad = ctx.view.get("ladder", {})
         if rung <= 0:
@@ -183,9 +184,9 @@ class DemoTutor(Tutor):
         if rung == 1:
             if text:
                 return f"‘{_quote(text)}’라고 했는데, 그렇게 생각한 까닭을 한 문장으로 더 말해 볼까요?"
-            return f"{ref} 문단에 실마리가 있어요. 그 문단을 읽고 떠오르는 낱말 하나만 말해 볼까요?"
+            return f"{ref}에 실마리가 있어요. 그 문단을 읽고 떠오르는 낱말 하나만 말해 볼까요?"
         if rung == 2:
-            return f"{ref} 문단을 다시 읽고, 그 문단이 이 질문과 어떻게 이어지는지 말해 볼까요?"
+            return f"{ref}을 다시 읽고, 그 문단이 이 질문과 어떻게 이어지는지 말해 볼까요?"
         if rung == 3:
             return f"‘{sg.goal if sg else q0}’을 생각할 때, 원문이 직접 말한 것과 말하지 않은 것 가운데 어느 쪽부터 찾아볼까요?"
         if rung == 4 and concept:

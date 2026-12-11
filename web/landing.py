@@ -157,8 +157,20 @@ def finder_rec(exp: str, pain: str, pace: str) -> str:
 
 
 # ---------------------------------------------------------------- 라우트
+def why_pages() -> list[dict]:
+    """첫 화면 '왜 논술인가' 섹션: 학습 안내에서 옮겨 온 세 쪽 (수정보완 10)."""
+    from src.mvp.pack import guide_pages
+    out = []
+    for _stem, text in guide_pages(intro=True):
+        lines = text.strip().splitlines()
+        title = lines[0].lstrip("# ").strip()
+        body = "\n".join(ln for ln in lines[1:] if "지금은 한 문제를" not in ln).strip()
+        out.append({"title": title, "body": body})
+    return out
+
+
 def _landing(request: Request, **ctx):
-    return render(request, "landing.html", tracks=TRACKS, stages=STAGES, topics=TOPICS, finder=FINDER,
+    return render(request, "landing.html", tracks=TRACKS, stages=STAGES, topics=TOPICS, finder=FINDER, why=why_pages(),
                   user=current_user(request), t=TOPICS["ai"], topic="ai", turns=[], n=0, hidden=["", "", ""],
                   done=False, error=None, **ctx)
 

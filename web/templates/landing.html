@@ -16,7 +16,7 @@
   <div class="lp-wrap lp-gnb-in">
     <a href="/" class="lp-logo"><svg class="lp-emblem" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="20" cy="20" r="11" fill="none" stroke="currentColor" stroke-width="1" opacity=".7"/><path d="M20 4v8M20 28v8M4 20h8M28 20h8" stroke="currentColor" stroke-width="1.4"/><circle cx="20" cy="20" r="3.2" fill="currentColor"/></svg><span><b>엘렝코스</b><small>ELENCHOS</small></span></a>
     <nav class="lp-nav">
-      <a href="#philosophy">교육 철학</a><a href="#roadmap">학습 로드맵</a><a href="#lab">문답 체험</a><a href="#finder">시작점 진단</a>
+      <a href="#why">왜 논술인가</a><a href="#philosophy">교육 철학</a><a href="#roadmap">학습 로드맵</a><a href="#lab">문답 체험</a><a href="#finder">시작점 진단</a>
     </nav>
     <div class="lp-auth">
       {% if user %}<a class="lp-link" href="/">학습으로 돌아가기</a>{% else %}<a class="lp-link" href="/login">로그인</a>{% endif %}
@@ -63,6 +63,23 @@
         {% endfor %}
       </div>
     </aside>
+  </div>
+</section>
+
+<!-- WHY: 학습 안내에서 옮겨 온 사이트의 존재 이유 (수정보완 10) -->
+<section class="lp-sec lp-why" id="why">
+  <div class="lp-wrap">
+    <div class="lp-kicker">WHY ELENCHOS · 왜 논술인가</div>
+    <h2 class="lp-serif lp-why-head">읽고, 근거를 찾아, 내 말로 설명하는 힘.<br>그 힘을 기르는 곳이 엘렝코스입니다.</h2>
+    <div class="lp-why-grid">
+      {% for w in why %}
+      <article class="lp-why-item">
+        <span class="lp-kicker gold">0{{ loop.index }}</span>
+        <h3 class="lp-serif">{{ w.title }}</h3>
+        <div class="lp-why-body">{{ w.body|md }}</div>
+      </article>
+      {% endfor %}
+    </div>
   </div>
 </section>
 

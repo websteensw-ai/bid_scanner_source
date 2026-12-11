@@ -59,8 +59,9 @@ ROLE_LABEL = {"student": "학생", "teacher": "교사", "designer": "교육설�
 STATUS_LABEL = {"todo": "시작 전", "active": "진행 중", "paused": "잠시 멈춤", "done": "완료"}
 KIND_TAG = {"direction": "생각해 볼 질문", "explanation": "설명", "demo": "시범 (다른 글)",
             "guide": "과제 안내", "vocab": "어휘 뜻", "structure": "비교표", "confirm": "확인 질문",
-            "redirect": "다시 과제로", "done": "해냈어요", "ack": "자기검토"}
-STUDENT_TAG = {"question": "질문", "answer_request": "요청"}
+            "redirect": "다시 과제로", "done": "마무리", "ack": "자기검토", "feedback": "선생님의 평가",
+            "reveal": "선생님의 정리", "ack_prompt": "내 생각 말하기", "reply": "선생님"}
+STUDENT_TAG = {"question": "질문", "answer_request": "요청", "agree": "선생님 의견에 대한 내 생각"}
 from web.icons import icon  # noqa: E402
 
 env.globals.update(icon=icon, METHOD_VIEW=settings.method_view)
@@ -130,7 +131,8 @@ def require(request: Request, *roles: str, allow_must_change: bool = False) -> d
 def engine_for(user: dict, student_id: str | None = None) -> Engine:
     store = get_store()
     state = store.load(student_id or user["id"])
-    return Engine(state, get_analyzer(demo=bool(user.get("is_demo"))), suspended=set(store.suspended()))
+    return Engine(state, get_analyzer(demo=bool(user.get("is_demo"))), suspended=set(store.suspended()),
+                  learner_name="" if student_id else (user.get("name") or ""))
 
 
 def save(eng: Engine, user: dict) -> None:
@@ -278,7 +280,7 @@ def lesson_context(eng: Engine, session) -> dict:
     ctx = {"bundle": bundle, "session": session, "pack": pack}
     if session.status == "done":
         done_msgs = [m.text for ss in session.steps.values() for m in ss.messages
-                     if m.kind == "done" and "기록해 두" not in m.text]
+                     if m.kind == "done" and "기록해 두" not in m.text and "넘어가요" not in m.text]
         ctx.update(done_msgs=list(dict.fromkeys(done_msgs)),
                    partial=any(s.status == "done" and (s.level is None or s.level < 3)
                                for s in session.steps.values()),
@@ -309,13 +311,20 @@ def lesson_context(eng: Engine, session) -> dict:
                 dm = [m.text for m in pst.messages if m.kind == "done"]
                 preface = dm[-1] if dm else None
                 break
+    writing = step.kind in ("outline", "draft", "self_review")
+    saved = session.outputs.get(step.id) or ""
+    if not writing and real and saved.strip() == real[-1].text.strip():
+        saved = ""                       # 이미 보낸 답은 대화에 남아 있으니 입력창은 비운다
     ctx.update(step=step, ss=ss, dots=dots, dialog=dialog, check=check, opening=opening, preface=preface,
+               awaiting=ss.awaiting_ack, last_answer=real[-1].text if real else "",
                passages=[pack.excerpts[e] for e in step.excerpts if e not in eng.suspended],
                blocked=[e for e in step.excerpts if e in eng.suspended],
                carried=eng.carry(session, step), help_options=eng.help_options(session),
-               default=session.outputs.get(step.id) or (real[-1].text if real else ""),
+               # 대화형 과제는 보낸 답이 위 대화에 남으므로 입력창을 비워 둔다 (수정보완 9).
+               # 개요·초고처럼 이어 쓰는 글은 저장한 원고를 그대로 채운다.
+               default="" if ss.awaiting_ack else saved,
                prev_choice=real[-1].choice if real else None,
-               prev_evidence=real[-1].evidence if real else "",
+               prev_evidence="",
                intro=bundle.intro if session.step_idx == 0 and not ss.attempts else None)
     return ctx
 
@@ -396,6 +405,25 @@ RESULT_TITLE = {
 }
 
 
+GRADES = ["미흡", "보통", "우수", "탁월"]
+
+
+def achievement(eng: Engine) -> list[dict]:
+    """학습 주제별 성취 수준 (수정보완 1). 활동마다 받은 도움의 정도(0~3)를 평균해 네 단계로 나눈다.
+    앞 활동에서 이미 확인되어 생략된 활동은 계산에서 뺀다. 미확인은 0으로 본다."""
+    out = []
+    for t in eng.pack().topics():
+        s = eng.state.sessions.get(t.id)
+        lv = [(st.level or 0) for st in (s.steps.values() if s else [])
+              if st.status == "done" and t.steps and any(x.id == st.step_id for x in t.steps)]
+        score = sum(lv) / len(lv) if lv else 0.0
+        g = 3 if score >= 2.5 else 2 if score >= 1.75 else 1 if score >= 1.0 else 0
+        out.append({"id": t.id, "order": t.order, "title": t.title, "score": round(score, 2),
+                    "pct": max(4, round(score / 3 * 100)), "grade": GRADES[g], "g": g,
+                    "done": bool(s and s.status == "done")})
+    return out
+
+
 @app.get("/result", response_class=HTMLResponse)
 def result(request: Request, sent: int = 0):
     user = require(request, "student")
@@ -414,6 +442,7 @@ def result(request: Request, sent: int = 0):
                   title=RESULT_TITLE[decision], message=STUDENT_MESSAGE[decision], ED=EntryDecision,
                   supps=eng.supplement_options() if decision == EntryDecision.SUPPLEMENT else [],
                   recs=[x for x in recs if x[1]], criteria=eng.state.criteria, sent=sent,
+                  ach=achievement(eng),
                   focus=[Criterion(c) for c in entry["focus"]])
 
 

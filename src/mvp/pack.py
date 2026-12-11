@@ -288,5 +288,11 @@ def available_problems() -> list[str]:
     return sorted(p.name for p in (ROOT / "packs").iterdir() if (p / "pack.yaml").exists())
 
 
-def guide_pages() -> list[tuple[str, str]]:
-    return [(p.stem, p.read_text(encoding="utf-8")) for p in sorted((ROOT / "guide").glob("*.md"))]
+# '왜 논술인가'·'왜 묻고 답하나'·'좋은 점'은 사이트의 존재 이유라서 학습 안내가 아니라 첫 화면에 크게 싣는다 (수정보완 10)
+INTRO_PAGES = ("01_why_essay", "02_why_socratic", "03_benefits")
+
+
+def guide_pages(intro: bool = False) -> list[tuple[str, str]]:
+    """intro=False: 학습 안에서 보는 안내(진행 순서·규칙·원고지·기록). intro=True: 첫 화면용 세 쪽."""
+    pages = [(p.stem, p.read_text(encoding="utf-8")) for p in sorted((ROOT / "guide").glob("*.md"))]
+    return [x for x in pages if (x[0] in INTRO_PAGES) == intro]

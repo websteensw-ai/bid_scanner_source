@@ -2,6 +2,13 @@
 # source 는 내부 검증 정보이며 학생에게 노출하지 않는다 (P-018).
 # 이 파일의 모든 글은 시범 운영용 신규 설계문이다. 실제 저작의 인용이 아니며,
 # 운영 탑재 전에 승인된 발췌문 또는 검토된 자료로 교체한다 (S1-130·S2-033·S3-007).
+#
+# 출처 표기 (기초 다지기 수정보완 3) — source 에 아래를 적으면 학생 화면·내부 표기가 자동으로 붙는다.
+#   origin: own_published | own_unpublished | reconstructed | licensed | ai_generated (기본값)
+#   writer: 박경귀          work: 지혜사용설명서          src_id: SRC-W001   (원천지식자산 DB 항목)
+#   예) source: {origin: own_published, writer: 박경귀, work: 지혜사용설명서, src_id: SRC-W001, location: "p.45~46"}
+#       → 학생 화면 "-엘렝코스, 고전평론 발췌" / 내부 "-박경귀, <지혜사용설명서> 중 발췌"
+# 지금 실린 글은 원천 DB 에 원문이 없어 AI 로 생성한 것이므로 origin 기본값(ai_generated) → "-엘렝코스 재구성".
 
 # ---------------- 제1학습 주제 ----------------
 - id: l1_ga

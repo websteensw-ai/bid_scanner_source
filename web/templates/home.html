@@ -3,7 +3,7 @@
 <div class="nx-hero">
   <div class="nx-eyebrow">기초 다지기 트랙 ① 기초 다지기</div>
   {% if current %}<h2>{{ user.name }} 님, 오늘의 목표</h2><p>{{ current.goal }}</p>
-  {% else %}<h2>{{ user.name }} 님, 기초 다지기를 모두 마쳤어요</h2><p>진단 결과에서 지금 할 수 있는 것과 다음 학습을 확인해 보세요.</p>{% endif %}
+  {% else %}<h2>{{ user.name }} 님, 기초 다지기를 모두 마쳤어요</h2><p>진단 결과에서 주제별 성취 수준과 보충학습을 확인해 보세요.</p>{% endif %}
 </div>
 <div class="nx-stats" style="--n:3">
   <div class="nx-stat"><div class="icon">{{ icon('classical-knowledge') }}</div><div class="label">마친 학습 주제</div><div class="value">{{ done_n }} <small>/ {{ topics|length }}</small></div></div>
@@ -31,7 +31,7 @@
         <div class="nx-card-title">{{ t.title }}</div><p class="muted">{{ t.goal }}</p></div>
       <div>
       {% if stt in ('active','paused') or (stt == 'todo' and t == current) %}<a class="btn primary" href="/learn/{{ t.id }}">{{ '이어서 하기' if stt != 'todo' else '시작하기' }}</a>
-      {% elif stt == 'done' %}<a class="btn" href="/learn/{{ t.id }}">내 답 다시 보기</a>
+      {% elif stt == 'done' %}<a class="btn" href="/learn/{{ t.id }}#review">복습하기</a>
       {% else %}<span class="nx-chip todo">🔒 앞 주제를 마치면 열려요</span>{% endif %}
       </div>
     </div>

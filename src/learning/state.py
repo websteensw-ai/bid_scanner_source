@@ -59,6 +59,8 @@ class StepState(BaseModel):
     active_seconds: float = 0.0             # 학생 활동 시간 (Z-020)
     ai_wait_seconds: float = 0.0            # AI 대기 시간 (별도 집계)
     shown_at: str = Field(default_factory=now)
+    awaiting_ack: bool = False              # 튜터의 평가·정리에 대한 학생 응답을 기다리는 중 (4·5-1)
+    pending_done: str = ""                  # 학생이 응답하면 남길 마무리 문구
 
 
 class SessionState(BaseModel):
@@ -91,7 +93,8 @@ class CriterionRecord(BaseModel):
 
 class Flag(BaseModel):
     """교사·운영자 검토 요청 (Z-036·Z-038·L1-019)."""
-    kind: Literal["uncertain", "repeat_difficulty", "dispute", "not_confirmed", "content", "attention"]
+    kind: Literal["uncertain", "repeat_difficulty", "dispute", "not_confirmed", "content", "attention",
+                  "disagree"]
     source: str
     detail: str
     ts: str = Field(default_factory=now)

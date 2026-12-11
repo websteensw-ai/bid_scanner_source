@@ -61,7 +61,21 @@ def test_lesson_progress_and_escape(client):
     r = client.post("/learn/L1/submit", data={
         "answer": "공정한 배분은 똑같이 나누는 것이 아니라 기여와 성과에 따라 보상을 달리하는 것이다",
         "evidence": "둘째 문단"})
+    assert "선생님의 평가" in r.text and "네, 이해했어요" in r.text     # 마무리 평가 의견 → 학생 응답 대기
+    assert "새 글로 혼자 확인하기" not in r.text
+    r = client.post("/learn/L1/submit", data={"answer": "네, 이해했어요."})
     assert "새 글로 혼자 확인하기" in r.text                           # 일반화 단계 생략 후 독립 확인
+    assert "-엘렝코스 재구성" in r.text                                # 제시문 우측 하단 출처 표기
+    assert "필자 해석" not in r.text
+
+
+def test_topic_review_shows_full_dialogue_and_result_bars(client):
+    login(client)
+    client.get("/learn/L1")
+    client.post("/learn/L1/submit", data={"answer": "장수는 공정했다"})
+    r = client.get("/learn/L1")
+    assert "지우기" in r.text and "방금 쓴 답 불러오기" in r.text      # 입력창 지우기·불러오기 (수정보완 9)
+    assert ">장수는 공정했다</textarea>" not in r.text                  # 보낸 답은 입력창에 남지 않음
 
 
 def test_help_and_pause(client):

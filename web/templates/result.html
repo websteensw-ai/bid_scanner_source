@@ -3,13 +3,28 @@
 {% macro how(level) %}{{ {3:'혼자서 해냈어요',2:'작은 도움으로 해냈어요',1:'도움을 받아 해냈어요',0:'아직 함께 연습이 필요해요'}.get(level, '아직 확인하지 못했어요') }}{% endmacro %}
 {% block content %}
 <div class="nx-header"><div class="nx-eyebrow">{{ icon('laurels') }} 결과</div><h1 class="nx-title">진단 결과</h1>
-  <p class="nx-subtitle">지금 할 수 있는 것과 도움이 필요한 부분, 다음 학습을 안내해요.</p></div>
+  <p class="nx-subtitle">학습 주제별 성취 수준과 도움이 필요한 부분, 보충학습을 안내해요.</p></div>
 {% if not entry %}
   <div class="alert info">{{ icon('classical-knowledge') }} 다섯 학습 주제를 모두 마치면 결과를 볼 수 있어요. 하루에 모두 끝내지 않아도 괜찮아요.</div>
   <ul class="nx-list todo">{% for t in left %}<li data-i="•">{{ t.order }}. {{ t.title }}</li>{% endfor %}</ul>
   {% if left %}<a class="btn primary" href="/learn/{{ left[0].id }}">이어서 하기 · {{ left[0].title }}</a>{% endif %}
 {% else %}
   <div class="nx-hero"><div class="nx-eyebrow">진입 준비 결과</div><h2>{{ title }}</h2><p>{{ message }}</p></div>
+  <div class="card">
+    <div class="row-between"><div class="nx-label">학습 주제별 성취 수준</div><span class="muted small">미흡 · 보통 · 우수 · 탁월</span></div>
+    <div class="ach" role="list">
+      {% for a in ach %}
+      <div class="ach-row" role="listitem" aria-label="{{ a.order }}. {{ a.title }}: {{ a.grade }}">
+        <a class="name" href="/learn/{{ a.id }}#review">{{ a.order }}. {{ a.title }}</a>
+        <div class="ach-track"><div class="fill g{{ a.g }}" style="width: {{ a.pct }}%"></div>
+          <span class="tick" style="left:25%"></span><span class="tick" style="left:50%"></span><span class="tick" style="left:75%"></span></div>
+        <span class="grade">{{ a.grade }}</span>
+      </div>
+      {% endfor %}
+      <div class="ach-scale"><span></span><div class="lbls"><span>미흡</span><span>보통</span><span>우수</span><span>탁월</span></div><span></span></div>
+    </div>
+    <p class="muted small">점수를 더한 것이 아니라, 활동마다 혼자 해냈는지·작은 도움을 받았는지·많은 도움을 받았는지를 바탕으로 나타냈어요. 주제 이름을 누르면 그 주제의 문답을 다시 볼 수 있어요.</p>
+  </div>
   <div class="grid2">
     <div class="card"><div class="nx-label">지금 할 수 있는 것</div>
       <ul class="nx-list good">{% for c in can %}<li data-i="✓">{{ CRITERION_PLAIN[c] }} — {{ how(levels[c.value]) }}</li>{% else %}<li data-i="✓">다음 활동에서 함께 확인해요.</li>{% endfor %}</ul></div>
@@ -24,7 +39,7 @@
       {% if decision == ED.HOLD %}<li data-i="•">아직 확인하지 못한 부분이 있어서, 지금은 판단하지 않고 한 번 더 확인해요. 틀렸다는 뜻이 아니에요.</li>{% endif %}
       <li data-i="•">점수를 더해서 정하지 않고, 실제로 쓴 답과 받은 도움을 보고 정했어요.</li>
     </ul></div>
-  <h3 class="h3">다음 학습</h3>
+  <h3 class="h3">보충학습</h3>
   {% if decision == ED.SUPPLEMENT %}
     {% if supps %}<p class="muted">필요한 부분만 10~15분 정도 짧게 보충해요. 지금까지 해낸 것과 내가 쓴 답은 그대로 남아요.</p>
       {% for b in supps %}<div class="card"><div class="nx-card-title">{{ b.title }}</div><p class="muted">{{ b.goal }}</p>
@@ -34,7 +49,7 @@
     <div class="alert info">{{ icon('magnifying-glass') }} 확인하지 못한 부분: {% for c in focus %}{{ CRITERION_PLAIN[c] }}{{ ', ' if not loop.last }}{% endfor %}. 선생님이 짧은 확인 과제를 안내해 줄 거예요.</div>
   {% else %}
     <div class="alert ok">{{ icon('stairs') }} 본격 학습(초급 6단계)으로 이어 갈 수 있어요. 본격 학습 과정은 준비 중이에요.</div>
-    {% if recs %}<p class="muted">원하면 골라서 볼 수 있는 복습이에요. 꼭 하지 않아도 본격 학습은 이어 갈 수 있어요.</p>
+    {% if recs %}<p class="muted">원하면 골라서 할 수 있는 보충학습이에요. 꼭 하지 않아도 본격 학습은 이어 갈 수 있어요.</p>
       <ul class="nx-list todo">{% for r, item in recs %}<li data-i=""><a href="/review?item={{ item.id }}">{{ item.name }}</a> — {{ r.reason }}</li>{% endfor %}</ul>{% endif %}
   {% endif %}
   <details class="card"><summary>이 결과에 동의하지 않아요</summary>

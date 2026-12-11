@@ -20,23 +20,72 @@ ExcerptKind = Literal["lesson", "demo", "independent", "recheck", "practice"]
 Status = Literal["draft", "approved", "suspended"]
 
 
+Origin = Literal["own_published", "own_unpublished", "reconstructed", "licensed", "ai_generated"]
+
+# 제시문 출처 표기 규칙 (기초 다지기 수정보완 3)
+#   own_published   원천 DB · 출간 저작 발췌    겉: -엘렝코스, 고전평론 발췌
+#                                              속: -박경귀, <지혜사용설명서> 중 발췌
+#   own_unpublished 원천 DB · 미출간 원고 발췌  겉: -엘렝코스, 고전평론 발췌
+#                                              속: -박경귀, 고전평론 중 발췌(미출간 원고)
+#   reconstructed   원천 DB 에 없는 자료 재구성  겉·속: -엘렝코스, 0000에서 재구성
+#   licensed        저작권료를 주고 구입한 자료  겉: -엘렝코스, 000 중 발췌  속: -홍길동, <000> 중 발췌
+#   ai_generated    원천 DB 에 없어 AI 가 생성   겉·속: -엘렝코스 재구성
+OWN_PUBLIC = "고전평론"
+
+
 class SourceInfo(BaseModel):
-    """내부 검증 정보. 학생 화면에 절대 출력하지 않는다 (P-018·L1-003)."""
+    """내부 검증 정보. 학생 화면에는 Excerpt.credit(겉표지 출처)만 보인다 (P-018·L1-003)."""
     title: str = ""
     author: str = ""
     location: str = ""
     note: str = ""
     is_sample: bool = True      # 시범용 신규 설계문(실제 저작 인용 아님)
+    origin: Origin = "ai_generated"
+    writer: str = ""            # 실제 저자 (내부 기록). 자체 저작은 박경귀
+    work: str = ""              # 저작명 (예: 지혜사용설명서) 또는 재구성의 바탕 자료
+    public_work: str = ""       # 겉표지에 쓸 이름 (자체 저작은 비워 두면 '고전평론')
+    src_id: str = ""            # 원천지식자산 DB 항목 id (예: SRC-H001) — 사용 추적·누적 관리용
+
+    @property
+    def credit(self) -> str:
+        """학생 화면 제시문 우측 하단 표기."""
+        if self.origin in ("own_published", "own_unpublished"):
+            return f"-엘렝코스, {self.public_work or OWN_PUBLIC} 발췌"
+        if self.origin == "reconstructed":
+            return f"-엘렝코스, {self.work or '자료'}에서 재구성"
+        if self.origin == "licensed":
+            return f"-엘렝코스, {self.public_work or self.work} 중 발췌"
+        return "-엘렝코스 재구성"
+
+    @property
+    def citation(self) -> str:
+        """DB 내부 표기 (교육설계자·운영자 화면)."""
+        writer = self.writer or "박경귀"
+        if self.origin == "own_published":
+            return f"-{writer}, <{self.work}> 중 발췌"
+        if self.origin == "own_unpublished":
+            return f"-{writer}, {self.work or OWN_PUBLIC} 중 발췌(미출간 원고)"
+        if self.origin == "reconstructed":
+            return f"-엘렝코스, {self.work or '자료'}에서 재구성"
+        if self.origin == "licensed":
+            return f"-{self.writer}, <{self.work}> 중 발췌"
+        return "-엘렝코스 재구성 (원천 DB 에 없어 AI 가 생성한 제시문)"
 
 
 class Excerpt(BaseModel):
     id: str
     label: str                                   # 중립 기호 "(가)"
     paragraphs: list[str]
-    marks: dict[int, str] = Field(default_factory=dict)   # 문단 표지 (예: 3 → "필자 해석")
+    # 문단 표지(내부용). 학생 화면에는 표시하지 않는다:
+    # 저자 의견과 필자 의견을 가리는 것 자체가 학습 대상 (수정보완 7)
+    marks: dict[int, str] = Field(default_factory=dict)
     kind: ExcerptKind = "lesson"
     status: Status = "approved"
     source: SourceInfo = Field(default_factory=SourceInfo)
+
+    @property
+    def credit(self) -> str:
+        return self.source.credit
 
 
 class StepCriterion(BaseModel):

@@ -241,3 +241,16 @@ html { background: #0F1A2C; }
 }
 .lp-auth { margin-left: auto; }
 .lp-auth-grid > *, .lp-hero-grid > * { min-width: 0; }
+
+/* 왜 논술인가 (학습 안내에서 옮겨 온 큰 글씨 섹션) */
+.lp-why { background: linear-gradient(180deg, rgba(226,172,90,.05), transparent 70%); }
+.lp-why-head { font-size: clamp(2rem, 4vw, 3.3rem) !important; line-height: 1.35 !important; max-width: 1100px; }
+.lp-why-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2.6rem; margin-top: 3rem; }
+.lp-why-item { border-top: 2px solid var(--gold-line); padding-top: 1.4rem; }
+.lp-why-item h3 { font-size: clamp(1.6rem, 2.4vw, 2.2rem); line-height: 1.35; margin: .3rem 0 1rem; color: var(--text); }
+.lp-why-body { font-size: 1.22rem; line-height: 1.85; color: var(--text-2); }
+.lp-why-body p { margin: 0 0 1rem; }
+.lp-why-body ul { margin: 0; padding-left: 1.1rem; }
+.lp-why-body li { margin: .55rem 0; }
+.lp-why-body strong, .lp-why-body b { color: var(--gold); font-weight: 700; }
+@media (max-width: 1000px) { .lp-why-grid { grid-template-columns: 1fr; gap: 2rem; } }

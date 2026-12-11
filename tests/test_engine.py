@@ -31,7 +31,7 @@ def none_met(error=None):
 
 def make(script):
     state = LearnerState(student_id="t")
-    return state, Engine(state, ScriptedAnalyzer(script))
+    return state, Engine(state, ScriptedAnalyzer(script), require_ack=False)
 
 
 def test_pack_valid():
@@ -328,3 +328,108 @@ def test_demo_analyzer_flags_unrelated_answer_as_off_task():
     s = eng.start("L1")
     eng.submit(s, "아이돌 콘서트 가고 싶다")
     assert _tutor_last(s.steps["l1_initial"]).kind == "redirect"
+
+
+# ---------- 기초 다지기 수정보완 (2026-12) ----------
+class Talking(ScriptedAnalyzer):
+    """맞춤 질문·평가 의견을 돌려주는 분석기 (LLM 대역)."""
+
+    def analyze(self, step, answer, evidence, choice, excerpts, context, history=None, no_hint=False):
+        d = super().analyze(step, answer, evidence, choice, excerpts, context)
+        self.last_history = history
+        if not d.question:
+            d.question = f"지금 ‘{answer}’라고 썼는데, (가)의 셋째 문단과 비교하면 무엇이 빠졌을까요?"
+        if not d.feedback:
+            d.feedback = f"‘{answer}’라고 기여에 따른 보상을 정확히 짚었어요."
+        return d
+
+    def reveal(self, step, excerpts, answers, context):
+        return "장수는 기여에 따라 몫을 달리했지만 기회는 모두에게 똑같이 열어 두었어요."
+
+
+def make_ack(script, name="민준"):
+    state = LearnerState(student_id="t")
+    return state, Engine(state, Talking(script), learner_name=name)
+
+
+def test_feedback_then_student_ack_before_moving_on():
+    # 과제를 해내면 평가 의견을 주고, 학생이 응답한 뒤에야 다음 활동으로 (수정보완 4)
+    state, eng = make_ack([all_met])
+    s = eng.start("L1")
+    eng.submit(s, "기여에 따라 보상을 달리했다", "둘째 문단")
+    ss = s.steps["l1_initial"]
+    kinds = [m.kind for m in ss.messages]
+    assert kinds[-2:] == ["feedback", "ack_prompt"] and ss.awaiting_ack
+    assert s.step_idx == 0 and eng.help_options(s) == []
+    eng.submit(s, "네, 이해했어요.")
+    assert not ss.awaiting_ack and ss.messages[-1].kind == "done"
+    assert s.step_idx > 0
+    assert not any(f.kind == "disagree" for f in state.flags)
+
+
+def test_tailored_question_quotes_student_and_never_repeats():
+    # 맞춤 질문은 학생 답을 짚고, 같은 질문을 되풀이하지 않는다 (수정보완 5)
+    state, eng = make_ack([none_met("e_vague")] * 2)
+    s = eng.start("L1")
+    eng.submit(s, "다르게 나눴다")
+    eng.submit(s, "다르게 나눴다")
+    qs = [m.text for m in s.steps["l1_initial"].messages if m.kind == "direction"]
+    assert len(qs) == 2 and "다르게 나눴다" in qs[0] and qs[0] != qs[1]
+    assert eng.analyzer.last_history and eng.analyzer.last_history[0] == ("student", "다르게 나눴다")
+
+
+def test_fixed_fallback_question_is_not_repeated():
+    # AI 질문이 없을 때도 같은 문장을 반복하지 않는다
+    state, eng = make([none_met("e_vague")] * 3)
+    s = eng.start("L1")
+    for _ in range(2):
+        eng.submit(s, "다르게 나눴다")
+    qs = [m.text for m in s.steps["l1_initial"].messages if m.kind == "direction"]
+    assert len(qs) == 2 and qs[0] != qs[1] and "다르게 나눴다" in qs[1]
+
+
+def test_after_five_answers_teacher_explains_and_asks_agreement():
+    # 5회까지 주고받고도 완성하지 못하면 선생님이 생각을 정리하고 동의 여부를 묻는다 (수정보완 5-1)
+    state, eng = make_ack([none_met("e_vague")] * 5)
+    s = eng.start("L1")
+    for _ in range(5):
+        eng.submit(s, "다르게 나눴다")
+    ss = s.steps["l1_initial"]
+    reveal = next(m.text for m in ss.messages if m.kind == "reveal")
+    assert "선생님 생각을 말해 볼게요" in reveal and "정리하자면, 장수는 기여에 따라" in reveal
+    assert "민준 학생이" in reveal
+    assert ss.messages[-1].kind == "ack_prompt" and "동의하나요" in ss.messages[-1].text
+    assert ss.level == Level.NOT_FORMED and ss.awaiting_ack
+    eng.submit(s, "저는 동의하지 않아요. 똑같이 나누는 게 공정해요")
+    assert any(f.kind == "disagree" for f in state.flags)
+    assert s.step_idx == 1
+
+
+def test_excerpt_credit_and_internal_citation():
+    from src.learning.content import SourceInfo
+    own = SourceInfo(origin="own_published", work="지혜사용설명서", src_id="SRC-W001")
+    assert own.credit == "-엘렝코스, 고전평론 발췌"
+    assert own.citation == "-박경귀, <지혜사용설명서> 중 발췌"
+    assert SourceInfo(origin="own_unpublished").citation == "-박경귀, 고전평론 중 발췌(미출간 원고)"
+    lic = SourceInfo(origin="licensed", writer="홍길동", work="생각의 기술")
+    assert lic.credit == "-엘렝코스, 생각의 기술 중 발췌"
+    assert lic.citation == "-홍길동, <생각의 기술> 중 발췌"
+    rec = SourceInfo(origin="reconstructed", work="플라톤 『국가』")
+    assert rec.credit == "-엘렝코스, 플라톤 『국가』에서 재구성"
+    # 지금 탑재된 제시문은 원천 DB 원문이 아니므로 '엘렝코스 재구성'으로 정직하게 표기한다
+    pack = load_pack()
+    ai = [e for e in pack.excerpts.values() if e.source.origin == "ai_generated"]
+    assert ai and all(e.credit == "-엘렝코스 재구성" for e in ai)
+
+
+def test_achievement_grades_per_topic():
+    from web.main import achievement
+    state, eng = make([all_met] * 40)
+    for t in eng.pack().topics():
+        s = eng.start(t.id)
+        while s.status != "done":
+            eng.submit(s, "충분한 답입니다", "둘째 문단")
+    ach = achievement(eng)
+    assert [a["id"] for a in ach] == ["L1", "L2", "L3", "L4", "L5"]
+    assert all(a["grade"] in ("미흡", "보통", "우수", "탁월") for a in ach)
+    assert ach[0]["grade"] == "탁월"
