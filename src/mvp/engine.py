@@ -10,7 +10,7 @@ import secrets
 
 from src.learning.state import LearnerState, now
 from src.mvp import ai as roles_mod
-from src.mvp.guardrail import FALLBACK, light_check, rule_check
+from src.mvp.guardrail import fallback_utterance, light_check, rule_check, salvage
 from src.mvp.models import (
     Alert,
     Annotation,
@@ -252,16 +252,29 @@ class MvpEngine:
         refs = self.references(stage)
         rejected, feedback = [], ""
         utter, j = "", TutorJudgment()
+        limit = self.cards.limits["max_utterance_chars"]
+
+        def emergency():
+            prior = [t.text for t in ctx.run.turns if t.role == "tutor"]
+            hint = str((ctx.view.get("ladder") or {}).get(str(ctx.run.rung + 1), "") or "")
+            return humanize_refs(fallback_utterance(ctx.text, prior, hint))
+
         for attempt in range(2):                      # 위반 시 한 번 다시 생성
             try:
                 utter, j = tutor.respond(ctx, feedback)
                 utter = humanize_refs(utter)          # 학생 화면에는 '(가) 둘째 문단' (수정보완 6)
-            except Exception as e:                    # AI 오류 → 안전한 기본 발화
-                return FALLBACK, TutorJudgment(subgoal_id=ctx.subgoal.id if ctx.subgoal else None,
-                                               handoff_note=f"튜터 오류: {e}"), {"ok": False, "reasons": ["error"]}, attempt, rejected
+            except Exception as e:                    # AI 오류 → 학생 말을 짚는 비상 발화
+                return emergency(), TutorJudgment(subgoal_id=ctx.subgoal.id if ctx.subgoal else None,
+                                                  handoff_note=f"튜터 오류: {e}"), \
+                    {"ok": False, "reasons": ["error"], "fallback": True}, attempt, rejected
             if j.intent == "danger":
                 return utter, j, {"ok": True, "reasons": [], "fixed_text": True}, attempt, rejected
-            check = rule_check(utter, refs, self.cards.limits["max_utterance_chars"])
+            check = rule_check(utter, refs, limit)
+            if not check["ok"] and all(r.startswith(("질문", "길이")) for r in check["reasons"]):
+                cut = salvage(utter)                  # 질문이 여럿이면 첫 질문까지만 살린다
+                if cut != utter and rule_check(cut, refs, limit)["ok"]:
+                    rejected.append(utter)
+                    utter, check = cut, {**rule_check(cut, refs, limit), "salvaged": True}
             light = light_check(self.roles.get("provider"), utter) if check["ok"] else None
             if light is False:
                 check = {**check, "ok": False, "reasons": check["reasons"] + ["해석 대신 제시"]}
@@ -270,7 +283,7 @@ class MvpEngine:
                 return utter, j, check, attempt, rejected
             rejected.append(utter)
             feedback = ", ".join(check["reasons"])
-        return FALLBACK, j, {**check, "fallback": True}, 1, rejected
+        return emergency(), j, {**check, "fallback": True}, 1, rejected
 
     def _next_subgoal(self, r: StageRun, card) -> None:
         """다음 하위 목표: 완료 기준(required) 먼저. 모두 확인되면 선택 항목을 한 번 묻거나 정리로 넘어간다."""

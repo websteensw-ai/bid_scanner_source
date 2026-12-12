@@ -33,8 +33,14 @@ class Analyzer:
 
     def analyze(self, step: Step, answer: str, evidence: str, choice: str | None,
                 excerpts: list[Excerpt], context: dict[str, str],
-                history: list[tuple[str, str]] | None = None, no_hint: bool = False) -> Diagnosis:
+                history: list[tuple[str, str]] | None = None, no_hint: bool = False,
+                progress: dict | None = None) -> Diagnosis:
         raise NotImplementedError
+
+    def rephrase(self, step: Step, answer: str, excerpts: list[Excerpt],
+                 history: list[tuple[str, str]], progress: dict | None = None) -> str:
+        """AI 질문이 비었거나 앞 질문을 되풀이할 때 새 맞춤 질문을 한 번 더 받는다. 없으면 빈 문자열."""
+        return ""
 
     def reveal(self, step: Step, excerpts: list[Excerpt], answers: list[str],
                context: dict[str, str]) -> str:
@@ -68,7 +74,8 @@ class DemoAnalyzer(Analyzer):
     """키워드 단서 기반 시연용 분석기. 실제 운영 평가에는 LLMAnalyzer 를 쓴다."""
     name = "demo"
 
-    def analyze(self, step, answer, evidence, choice, excerpts, context, history=None, no_hint=False):
+    def analyze(self, step, answer, evidence, choice, excerpts, context, history=None, no_hint=False,
+                progress=None):
         text = f"{answer}\n{evidence}".strip()
         if not answer.strip() or _GIVE_UP.search(answer) and len(answer) < 40:
             return Diagnosis(concept_gap=True, rationale="(데모) 과제 이해 어려움 표현")
@@ -118,16 +125,26 @@ feedback (판단 기준을 모두 충족했을 때 학생에게 보여 줄 평�
 - 학생이 쓴 표현을 따옴표로 짧게 인용하며 무엇이 좋았는지 구체적으로 말합니다.
 - 더 다듬으면 좋을 점이 있으면 한 가지만 덧붙입니다. 질문으로 끝내지 않습니다.
 
-question (기준을 다 충족하지 못했거나 판정이 애매할 때 던질 다음 질문, 2~3문장)
-- 반드시 학생이 방금 쓴 말을 짚으며 시작합니다. 예) "지금 ‘…’라고 썼는데, …"
-- 학생 답에서 맞게 짚은 부분이 있으면 먼저 인정하고, 빠졌거나 어긋난 부분으로 생각을 이끕니다.
+question (기준을 다 충족하지 못했거나 판정이 애매할 때 던질 다음 질문) — 이 수업의 성패가 달린 부분입니다.
+목표: 학생이 방금 쓴 답에서 출발해, 한 걸음씩 바른 답에 다가가도록 알기 쉽게 이끄는 개인 맞춤 질문.
+- 반드시 학생이 방금 쓴 말을 따옴표로 짧게 인용하며 시작합니다. 예) "‘…’라고 썼네요."
+- 학생 답에서 맞게 짚은 부분이 있으면 먼저 구체적으로 인정합니다.
+  앞 답보다 나아졌으면 무엇이 나아졌는지 말해 줍니다.
+- 그다음 아직 빠졌거나 어긋난 판단 기준 하나에만 초점을 맞춰, 학생이 스스로 알아차리게 하는 질문을 합니다.
   핵심이 여러 개인데 하나만 짚었다면 "그것 말고 이 글이 또 무엇을 말하는지"처럼 나머지를 찾게 합니다.
-- 학생 답이 제시문과 어떻게 어긋나는지 스스로 비교해 보게 하는 평가적 질문을 씁니다.
-  근거를 찾게 할 때는 "(가)의 둘째 문단"처럼 제시문 기호와 몇째 문단인지로 가리킵니다.
-- 정답 문장이나 판단 기준의 문구를 그대로 알려 주지 않습니다. 질문은 하나만 합니다.
-- <이전_문답>에서 튜터가 이미 한 질문과 같은 말을 되풀이하지 않습니다. 매번 학생의 새 답에 맞춰 바꿉니다.
-- "그렇게 생각한 이유와 제시문의 어느 부분에서 찾았는지 한 문장으로 알려 줄래요?" 같은
-  틀에 박힌 질문은 쓰지 않습니다.
+- <문답_진행>의 몇 번째 답인지에 따라 도움의 크기를 한 칸씩 키웁니다 (같은 크기의 질문을 되풀이하지 않음).
+  1번째 답 뒤: 무엇이 빠졌는지 스스로 비교해 보게 하는 열린 질문.
+  2번째 답 뒤: 실마리가 있는 곳을 "(가)의 둘째 문단"처럼 좁혀 가리킵니다.
+  3번째 답 뒤: 그 문단의 핵심 낱말이나 표현 하나를 짚어 그 뜻이나 역할을 묻습니다.
+  4번째 답 뒤: 두 가지 읽기 가운데 어느 쪽이 글에 맞는지 고르고 까닭을 말하게 합니다.
+  5번째 답 뒤: 답의 틀을 거의 다 주고, 핵심 한 곳만 학생이 채우게 합니다 (빈칸 하나).
+- 정답 문장이나 판단 기준의 문구를 그대로 알려 주지 않습니다. 질문은 하나만, 물음표도 하나만 씁니다.
+- 고등학생이 한 번 읽고 바로 알아듣는 쉬운 말로, 2~3문장 150자 안팎으로 씁니다.
+  추상적인 말("구체적으로", "더 깊이")만으로 묻지 않습니다.
+- <이미_한_질문>과 같거나 비슷한 질문은 쓰지 않습니다. 같은 기준을 다시 다루더라도 각도와 표현을 바꿉니다.
+- 아래 같은 틀에 박힌 질문은 쓰지 않습니다.
+  "그렇게 생각한 이유와 제시문의 어느 부분에서 찾았는지 한 문장으로 알려 줄래요?"
+  "방금 말한 내용을 뒷받침하는 대목을 원문에서 찾아 볼까요?"
 - 말투는 친절한 선생님의 해요체입니다.
 - <힌트_금지>가 true 이면 내용 힌트 없이, 학생이 자기 생각을 더 분명히 말하도록 요청하는 질문만 합니다.
 
@@ -149,6 +166,29 @@ _WRITING = """당신은 논술 기초 과정의 친절한 선생님입니다.
 - 3~5문장. 잘된 점 두 가지를 학생 글의 표현을 짧게 인용하며 구체적으로 말합니다.
 - 고치면 더 좋아질 점 한두 가지를 어디를 어떻게 바꾸면 좋은지 말합니다.
 - 대신 고쳐 쓴 문장을 통째로 주지 않습니다. 질문으로 끝내지 않습니다. 해요체."""
+
+
+_REPHRASE = """당신은 논술 기초 과정의 친절한 선생님입니다.
+학생의 마지막 답을 보고 다음 질문 하나만 새로 씁니다.
+- 학생이 쓴 말을 따옴표로 짧게 인용하며 시작하고, 맞게 짚은 부분을 먼저 인정합니다.
+- <아직_빠진_기준> 하나로 생각을 이끌되 정답 문장은 알려 주지 않습니다.
+- <문답_진행>이 뒤로 갈수록 실마리를 더 좁혀 줍니다 (문단 → 핵심 표현 → 두 읽기 중 고르기 → 빈칸 하나).
+- <이미_한_질문>과 같거나 비슷한 질문은 절대 쓰지 않습니다.
+- 쉬운 해요체 2~3문장, 물음표는 하나. 질문 문장만 출력합니다."""
+
+
+def _progress_block(progress: dict | None) -> str:
+    if not progress:
+        return ""
+    n, mx = progress.get("round", 1), progress.get("max", 5)
+    lines = [f"이번이 이 과제에 대한 학생의 {n}번째 답입니다 (최대 {mx}번)."]
+    if progress.get("met"):
+        lines.append("앞선 답까지 이미 충족한 기준: " + ", ".join(progress["met"]))
+    asked = progress.get("asked") or []
+    out = "<문답_진행>\n" + "\n".join(lines) + "\n</문답_진행>\n"
+    if asked:
+        out += "<이미_한_질문>\n" + "\n".join(f"- {q}" for q in asked[-6:]) + "\n</이미_한_질문>\n"
+    return out
 
 
 def _passages(excerpts: list[Excerpt]) -> str:
@@ -176,7 +216,8 @@ class LLMAnalyzer(Analyzer):
         self.provider = provider
         self.name = f"{provider.name}:{provider.model}"
 
-    def analyze(self, step, answer, evidence, choice, excerpts, context, history=None, no_hint=False):
+    def analyze(self, step, answer, evidence, choice, excerpts, context, history=None, no_hint=False,
+                progress=None):
         crit = "\n".join(f"- {c.id}: {c.desc}" + (f" (정답 선택지: {c.expected_choice})"
                                                   if c.expected_choice else "")
                          for c in step.criteria)
@@ -189,6 +230,7 @@ class LLMAnalyzer(Analyzer):
                 f"<오류_유형>\n{errs}\n</오류_유형>\n"
                 + (f"<앞선_산출물>\n{prev}\n</앞선_산출물>\n" if prev else "")
                 + (f"<이전_문답>\n{talk}\n</이전_문답>\n" if talk else "")
+                + _progress_block(progress)
                 + f"<힌트_금지>{'true' if no_hint else 'false'}</힌트_금지>\n"
                 + (f"<선택>{choice}</선택>\n" if choice else "")
                 + f"<학생_답>\n{answer}\n</학생_답>\n<근거_표시>{evidence}</근거_표시>")
@@ -204,6 +246,18 @@ class LLMAnalyzer(Analyzer):
         if d.intent not in (ANSWER, QUESTION, ANSWER_REQUEST, OFF_TASK):
             d.intent = ANSWER
         return d
+
+    def rephrase(self, step, answer, excerpts, history, progress=None):
+        met = set((progress or {}).get("met") or [])
+        missing = "\n".join(f"- {c.desc}" for c in step.criteria if c.required and c.id not in met)
+        talk = "\n".join(f"{'튜터' if r == 'tutor' else '학생'}: {t}" for r, t in history[-10:])
+        user = (f"<제시문>\n{_passages(excerpts)}\n</제시문>\n<과제>{step.prompt}</과제>\n"
+                f"<아직_빠진_기준>\n{missing}\n</아직_빠진_기준>\n" + _progress_block(progress)
+                + f"<이전_문답>\n{talk}\n</이전_문답>\n<학생_답>\n{answer}\n</학생_답>")
+        try:
+            return (self.provider._complete(_REPHRASE, user, max_tokens=800, effort="low") or "").strip()
+        except Exception:
+            return ""
 
     def reveal(self, step, excerpts, answers, context):
         crit = "\n".join(f"- {c.desc}" for c in step.criteria if c.required)
@@ -231,13 +285,18 @@ class LLMAnalyzer(Analyzer):
 
 def diagnose(analyzer: Analyzer, step: Step, answer: str, evidence: str, choice: str | None,
              excerpts: list[Excerpt], context: dict[str, str],
-             history: list[tuple[str, str]] | None = None, no_hint: bool = False) -> Diagnosis:
+             history: list[tuple[str, str]] | None = None, no_hint: bool = False,
+             progress: dict | None = None) -> Diagnosis:
     """분명한 비(非)답변은 규칙으로 즉시 가리고, 나머지만 분석기에 맡긴다 (엔진·평가 공용)."""
     if not choice:
         intent, word = classify(answer, step)
         if intent != ANSWER:
             return Diagnosis(intent=intent, asked_word=word, rationale=f"(규칙) 의도 분류: {intent}")
-    if "history" in inspect.signature(analyzer.analyze).parameters:
+    params = inspect.signature(analyzer.analyze).parameters
+    if "progress" in params:
+        return analyzer.analyze(step, answer, evidence, choice, excerpts, context,
+                                history=history, no_hint=no_hint, progress=progress)
+    if "history" in params:
         return analyzer.analyze(step, answer, evidence, choice, excerpts, context,
                                 history=history, no_hint=no_hint)
     return analyzer.analyze(step, answer, evidence, choice, excerpts, context)   # 이전 형식 (테스트·평가용)

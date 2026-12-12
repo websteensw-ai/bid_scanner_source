@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from src.learning.state import LearnerState
 from src.mvp import ai
 from src.mvp.engine import MvpEngine, MvpError
-from src.mvp.guardrail import FALLBACK, rule_check
+from src.mvp.guardrail import FALLBACK, fallback_utterance, rule_check, salvage
 from src.mvp.models import EvalItem
 from src.mvp.pack import load_problem, stage_cards
 from src.mvp.scoring import compute, merge_runs
@@ -110,7 +110,35 @@ def test_guardrail_regenerates_then_falls_back():
                                                  "grader": ai.DemoGrader(), "provider": None})
     e.start()
     t = e.student_turn("논제는 설명하라는 거예요")
-    assert t.text == FALLBACK and len(t.rejected_drafts) == 2 and t.check.get("fallback")
+    # 질문이 두 개인 발화는 고정 문구로 바꾸지 않고 첫 질문까지만 살린다
+    assert t.text == "정답은 이거예요?" and t.check.get("salvaged") and not t.check.get("fallback")
+
+
+class BrokenTutor(ai.Tutor):
+    name, model = "broken", "x"
+
+    def __init__(self):
+        pass
+
+    def respond(self, ctx, feedback=""):
+        raise RuntimeError("down")
+
+
+def test_emergency_utterance_quotes_student_and_never_repeats():
+    e = MvpEngine(LearnerState(student_id="x"), {"tutor": BrokenTutor(), "judge": ai.DemoJudge(),
+                                                 "grader": ai.DemoGrader(), "provider": None})
+    e.start()
+    t1 = e.student_turn("논제는 설명하라는 거예요")
+    t2 = e.student_turn("논제는 설명하라는 거예요")
+    assert t1.text != FALLBACK and "논제는 설명하라는" in t1.text
+    assert t1.text != t2.text
+
+
+def test_salvage_and_fallback_helpers():
+    assert salvage("좋아요. 왜 그런가요? 근거는요?") == "좋아요. 왜 그런가요?"
+    a = fallback_utterance("자유가 중요해요", [])
+    b = fallback_utterance("자유가 중요해요", [a])
+    assert a != b and "자유가 중요해요" in a
 
 
 # ---------------------------------------------------------------- 엔진 규칙

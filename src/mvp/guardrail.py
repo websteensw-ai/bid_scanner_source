@@ -9,8 +9,34 @@ import re
 from src.mvp.text import max_overlap
 
 PROMPT_VERSION = "checker-0.1"
-FALLBACK = "방금 말한 내용을 뒷받침하는 대목을 원문에서 찾아 볼까요?"
+FALLBACK = "방금 말한 내용을 뒷받침하는 대목을 원문에서 찾아 볼까요?"   # 마지막 비상용 (되풀이 금지)
 OVERLAP_LIMIT = 0.6
+
+
+def salvage(utterance: str) -> str:
+    """질문이 둘 이상이면 첫 질문까지만 남긴다 (검사 불합격 때 고정 문구 대신 AI 발화를 살린다)."""
+    m = re.search(r"[?？]", utterance)
+    return utterance[: m.end()].strip() if m else utterance.strip()
+
+
+def _q(text: str, n: int = 24) -> str:
+    t = re.sub(r"\s+", " ", (text or "").strip())
+    return t if len(t) <= n else t[:n] + "…"
+
+
+def fallback_utterance(student_text: str, prior_tutor: list[str], hint: str = "") -> str:
+    """AI 발화를 쓸 수 없을 때의 비상 발화. 학생의 말을 짚고, 앞서 한 말과 겹치지 않는 것을 고른다."""
+    q = _q(student_text)
+    lead = f"‘{q}’라고 했죠. " if q else ""
+    options = ([lead + hint] if hint else []) + [
+        lead + "그렇게 본 까닭이 제시문의 어느 문단에 있는지 짚어 볼까요?",
+        lead + "이 말에서 가장 중요한 낱말 하나를 고른다면 무엇이고, 원문에서는 그 낱말이 어떻게 쓰였나요?",
+        lead + "원문이 실제로 말한 것과 내가 덧붙인 생각을 나누어 보면 각각 무엇일까요?",
+        lead + "이 생각이 맞다면, 글쓴이는 왜 그렇게 말했을지 한 걸음 더 가 볼까요?",
+        lead + "이 생각과 다르게 읽을 수 있는 대목도 원문에 있을까요?",
+    ]
+    used = {p.strip() for p in prior_tutor}
+    return next((o for o in options if o.strip() not in used), FALLBACK)
 
 
 def rule_check(utterance: str, references: list[str], max_chars: int = 250) -> dict:

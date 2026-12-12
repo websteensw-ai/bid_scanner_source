@@ -12,9 +12,12 @@
 - 지원 후 수행은 독립 수행으로 기록하지 않는다 (Z-017, levels.level_after)
 - 충분한 답이면 다음 단계의 같은 기준 확인을 생략한다 (Z-008·L1-012)
 - 독립 확인 단계에서는 어휘 외 도움을 주지 않는다 (L1-018)
-- 판정이 불확실하면 확인 질문 1회, 그래도 불확실하면 미확인 + 교사 검토 (Z-017·Z-030)
+- 판정이 불확실하면 확인 질문 1회, 그래도 불확실하면 교사 검토 표시를 남기고 맞춤 질문으로 문답을 이어 간다
+  (Z-017·Z-030, 수정보완 5-1: 같은 과제의 답은 5회까지)
 - 같은 보충 경로는 한 번만 (S1-011·S2-011). 반복 대신 교사 검토로 연결 (Z-036)
 """
+import difflib
+import re
 import time
 from collections import defaultdict
 
@@ -64,6 +67,17 @@ class LearningError(Exception):
 def answered(ss: StepState) -> list[Attempt]:
     """과제에 대한 실제 답(최초·수정)만. 무관한 발화·질문은 제외."""
     return [a for a in ss.attempts if a.kind in ("first", "revised")]
+
+
+_QUOTE = re.compile(r"[‘'\"“][^’'\"”]*[’'\"”]")
+
+
+def _similar(a: str, b: str) -> bool:
+    """학생 인용 부분을 빼고 비교해, 표현만 조금 바꾼 같은 질문도 되풀이로 본다."""
+    a, b = _QUOTE.sub("", a).strip(), _QUOTE.sub("", b).strip()
+    if not a or not b:
+        return a == b
+    return difflib.SequenceMatcher(None, a, b).ratio() >= 0.72
 
 
 def _first_sentence(text: str) -> str:
@@ -237,19 +251,25 @@ class Engine:
         ss.messages.append(Message(role="tutor", text=text, kind=type_.value))
         self.state.log("support", session.key, step=ss.step_id, type=type_.value, point=point)
 
-    def _escalate(self, session, step: Step, ss: StepState, point: str) -> bool:
-        """설명 → 시범 순으로 집중 지원. 더 줄 것이 없으면 False."""
+    def _escalate(self, session, step: Step, ss: StepState, point: str, question: str = "") -> bool:
+        """설명 → 시범 순으로 집중 지원. 설명·시범 뒤에는 학생 답에 맞춘 질문으로 다시 이끈다.
+        더 줄 것이 없으면 False."""
+        q = (question or "").strip()
+        fresh = q and not self._asked(ss, q)
         if not ss.explained and step.explanation:
             ss.explained = True
             self._support(session, ss, SupportType.EXPLANATION, step.explanation, point)
             ss.messages.append(Message(role="tutor", kind="prompt",
-                                       text="설명을 참고해서 원래 과제를 직접 다시 해 볼까요?"))
+                                       text=(f"이 설명을 바탕으로 다시 생각해 봐요. {q}" if fresh
+                                             else "설명을 참고해서 원래 과제를 직접 다시 해 볼까요?")))
             return True
         if not ss.demoed and step.demo:
             ss.demoed = True
             self._support(session, ss, SupportType.DEMO, step.demo.text, point)
             ss.messages.append(Message(role="tutor", kind="prompt",
-                                       text="시범은 다른 글이에요. 이제 원래 제시문으로 직접 해 보세요."))
+                                       text=(f"시범은 다른 글이에요. 원래 제시문으로 돌아와 볼게요. {q}"
+                                             if fresh else
+                                             "시범은 다른 글이에요. 이제 원래 제시문으로 직접 해 보세요.")))
             return True
         return False
 
@@ -339,8 +359,10 @@ class Engine:
 
         t0 = time.time()
         history = [(m.role, m.text) for m in ss.messages if m.role in ("tutor", "student")]
+        progress = self._progress(step, ss)
         diag = diagnose(self.analyzer, step, answer, evidence, choice, excerpts, context,
-                        history=history, no_hint=step.independent_check or step.allow_one_direction)
+                        history=history, no_hint=step.independent_check or step.allow_one_direction,
+                        progress=progress)
         ss.ai_wait_seconds += time.time() - t0
         if diag.intent != ANSWER:
             self._handle_non_answer(session, step, ss, answer, diag)
@@ -392,15 +414,23 @@ class Engine:
                                     "독립 확인에서 이번에는 확인되지 않음", flag=False)
             return
 
-        # 3) 불확실 → 확인 질문 1회, 그래도 불확실하면 미확인 + 교사 검토
+        # 3) 불확실 → 확인 질문 1회. 그래도 불확실하면 교사 검토 표시만 남기고 맞춤 질문으로 문답을 이어 간다
         if diag.uncertain and not diag.concept_gap:
             if ss.confirms == 0:
                 self._confirm(session, ss, diag.question)
                 return
-            self._close_unconfirmed(session, step, ss, diag.met, "판정 불확실", flag=True)
-            return
+            src = f"{session.key}/{step.id}"
+            if not any(f.kind == "uncertain" and f.source == src for f in self.state.flags):
+                self.state.flags.append(Flag(kind="uncertain", source=src,
+                                             detail="판정 불확실 — 문답은 계속 진행, 교사 확인 권장"))
 
         point = diag.primary_error or next(c for c in required if c not in diag.met)
+        # AI 질문이 비었거나 앞 질문과 비슷하면 한 번 새로 받는다 (수정보완 5: 패턴 질문 반복 금지)
+        if not step.independent_check and (not diag.question.strip() or self._asked(ss, diag.question)):
+            met_now = sorted(set(progress["met"]) | set(diag.met))
+            diag.question = self.analyzer.rephrase(step, answer, excerpts, history + [("student", answer)],
+                                                   {**progress, "met": met_now}) \
+                if hasattr(self.analyzer, "rephrase") else ""
 
         # 4) 재확인(방향 질문 1회 허용)
         if step.allow_one_direction:
@@ -417,7 +447,7 @@ class Engine:
         if not diag.concept_gap and ss.directions.get(point, 0) < MAX_DIRECTIONS_PER_POINT:
             self._direction(session, step, ss, point, diag.question)
             return
-        if self._escalate(session, step, ss, point):
+        if self._escalate(session, step, ss, point, diag.question):
             return
         self._direction(session, step, ss, point, diag.question)
 
@@ -470,7 +500,14 @@ class Engine:
 
     # ---------- 단계 결과 ----------
     def _asked(self, ss: StepState, text: str) -> bool:
-        return any(m.role == "tutor" and m.text.strip() == text.strip() for m in ss.messages)
+        return any(m.role == "tutor" and _similar(m.text, text) for m in ss.messages)
+
+    def _progress(self, step: Step, ss: StepState) -> dict:
+        """AI 에 알려 줄 문답 진행: 몇 번째 답인지, 이미 충족한 기준, 이미 한 질문."""
+        met = sorted({c for a in answered(ss) for c in a.met})
+        asked = [m.text for m in ss.messages if m.role == "tutor" and m.kind in
+                 (SupportType.DIRECTION.value, SupportType.CONFIRM.value, "confirm", "prompt")]
+        return {"round": len(answered(ss)) + 1, "max": MAX_ANSWERS, "met": met, "asked": asked}
 
     def _quote(self, ss: StepState) -> str:
         last = answered(ss)
@@ -479,24 +516,35 @@ class Engine:
 
     def _direction(self, session, step: Step, ss: StepState, point: str, question: str = "") -> None:
         """학생이 쓴 말에서 출발하는 맞춤 질문.
-        AI 질문이 없거나 이미 한 질문이면 승인 문구를 학생 답과 엮어 쓴다."""
+        AI 질문이 없거나 앞 질문과 비슷하면, 승인 문구와 학생 답을 엮은 질문 가운데
+        아직 하지 않은 것을 회차에 맞춰 고른다 (AI 오류 시 비상용)."""
         q = (question or "").strip()
         if not q or self._asked(ss, q):
-            err = next((e for e in step.errors if e.id == point), None)
-            base = err.first_question if err else \
-                "과제가 묻는 것을 다시 확인해 볼까요? 제시문의 어느 문단이 답의 근거가 되는지 살펴보세요."
-            quote = self._quote(ss)
-            q = base
-            if self._asked(ss, q) or ss.directions.get(point, 0) > 0:
-                q = (f"지금 ‘{quote}’라고 썼어요. 이 문장을 제시문과 나란히 놓고 읽어 보면, "
-                     "제시문이 실제로 말하는 것과 같은 점과 다른 점이 무엇인지 하나씩 짚어 볼까요?")
-                if self._asked(ss, q):
-                    q = (f"‘{quote}’ 가운데 제시문에서 직접 확인할 수 있는 부분과 내가 덧붙인 생각을 "
-                         "나누어 보면 어떻게 될까요? 확인할 수 있는 부분만 남기고 다시 써 보세요.")
-            elif quote:
-                q = f"‘{quote}’라고 썼네요. {base}"
+            q = next((c for c in self._fallback_questions(step, ss, point) if not self._asked(ss, c)),
+                     f"‘{self._quote(ss)}’에서 한 걸음만 더 가 볼게요. 과제 문장을 다시 읽고, "
+                     "내 답에 아직 담기지 않은 것이 무엇인지 하나만 찾아 덧붙여 볼까요?")
         ss.directions[point] = ss.directions.get(point, 0) + 1
         self._support(session, ss, SupportType.DIRECTION, q, point)
+
+    def _fallback_questions(self, step: Step, ss: StepState, point: str) -> list[str]:
+        quote = self._quote(ss)
+        lead = f"지금 ‘{quote}’라고 썼어요. " if quote else ""
+        err = next((e for e in step.errors if e.id == point), None)
+        n = len(answered(ss))
+        qs = []
+        if err:
+            qs.append(lead + err.first_question)
+        ladder = [
+            lead + "이 문장을 제시문과 나란히 놓고 읽어 보면, 제시문이 실제로 말하는 것과 같은 점과 "
+                   "다른 점이 무엇일까요?",
+            lead + "이 가운데 제시문에서 직접 확인할 수 있는 부분과 내가 덧붙인 생각을 나누어 보면 "
+                   "어느 쪽이 더 많을까요?",
+            lead + "과제 문장에서 가장 중요한 낱말 하나를 골라 보세요. 내 답은 그 낱말이 묻는 것에 "
+                   "바로 답하고 있나요?",
+            lead + "글쓴이가 이 글을 쓴 까닭을 한마디로 말한다면 무엇일까요? 그 까닭이 내 답에 들어 있는지 "
+                   "견주어 봐요.",
+        ]
+        return qs + ladder[min(n, 1):] + ladder[:min(n, 1)]
 
     def _confirm(self, session, ss: StepState, question: str = "") -> None:
         q = (question or "").strip()

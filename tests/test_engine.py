@@ -433,3 +433,68 @@ def test_achievement_grades_per_topic():
     assert [a["id"] for a in ach] == ["L1", "L2", "L3", "L4", "L5"]
     assert all(a["grade"] in ("미흡", "보통", "우수", "탁월") for a in ach)
     assert ach[0]["grade"] == "탁월"
+
+
+class Progressive(Talking):
+    """회차 정보를 받아 기록하고, 일부러 같은 질문을 되풀이하는 분석기 (LLM 대역)."""
+
+    def __init__(self, script):
+        super().__init__(script)
+        self.progress_seen = []
+        self.rephrased = 0
+
+    def analyze(self, step, answer, evidence, choice, excerpts, context, history=None, no_hint=False,
+                progress=None):
+        d = super().analyze(step, answer, evidence, choice, excerpts, context, history, no_hint)
+        self.progress_seen.append(progress)
+        d.question = "지금 ‘그 답’이라고 썼는데, (가)의 셋째 문단과 비교하면 무엇이 빠졌을까요?"
+        return d
+
+    def rephrase(self, step, answer, excerpts, history, progress=None):
+        self.rephrased += 1
+        n = progress["round"]
+        return f"‘{answer}’에서 한 걸음 더 가 봐요. (가)의 셋째 문단 {n}번째 실마리는 무엇일까요?"
+
+
+def test_ai_gets_round_and_prior_questions_and_never_repeats():
+    # 수정보완 5: 몇 번째 답인지·이미 한 질문을 AI 에 알려 주고, 비슷한 질문이 오면 새로 받는다
+    an = Progressive([none_met("e_vague")] * 4)
+    state = LearnerState(student_id="t")
+    eng = Engine(state, an, learner_name="민준")
+    s = eng.start("L1")
+    for i in range(4):
+        eng.submit(s, f"{i}번째 답이에요 장수 이야기")
+    assert [p["round"] for p in an.progress_seen] == [1, 2, 3, 4]
+    assert an.progress_seen[1]["asked"]                     # 앞에서 한 질문이 전달됨
+    assert an.rephrased >= 1
+    qs = [m.text for m in s.steps["l1_initial"].messages if m.role == "tutor" and m.kind == "direction"]
+    assert len(qs) == len(set(qs))
+
+
+def test_similar_question_counts_as_repeat():
+    from src.learning.engine import _similar
+    a = "지금 ‘장수가 착하다’라고 썼는데, (가)의 셋째 문단과 비교하면 무엇이 빠졌을까요?"
+    b = "지금 ‘기여에 따라 나눴다’라고 썼는데, (가)의 셋째 문단과 비교하면 무엇이 빠졌을까요?"
+    c = "‘기여’라는 낱말이 둘째 문단에서는 어떤 뜻으로 쓰였나요?"
+    assert _similar(a, b) and not _similar(a, c)
+
+
+def test_fallback_questions_do_not_repeat_without_ai():
+    state, eng = make([none_met("e_vague")] * 4)
+    s = eng.start("L1")
+    for i in range(4):
+        eng.submit(s, f"답 {i} 장수 이야기")
+    ss = s.steps["l1_initial"]
+    qs = [m.text for m in ss.messages if m.role == "tutor" and m.kind == "direction"]
+    assert len(qs) >= 2 and len(qs) == len(set(qs))
+
+
+def test_second_uncertain_keeps_dialogue_going():
+    unc = Diagnosis(uncertain=True)
+    state, eng = make([unc, unc])
+    s = eng.start("L1")
+    eng.submit(s, "음")
+    eng.submit(s, "글쎄")
+    ss = s.steps["l1_initial"]
+    assert ss.status != "done" and ss.supports[-1].type in (SupportType.DIRECTION, SupportType.EXPLANATION)
+    assert state.flags[-1].kind == "uncertain"
