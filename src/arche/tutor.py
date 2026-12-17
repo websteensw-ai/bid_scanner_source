@@ -140,17 +140,24 @@ class Tutor:
             data = json.loads(m.group(0)) if m else {}
         except Exception:
             return base
+        if not isinstance(data, dict):
+            return base
         out = Analysis(base)
-        for k in ("response_types", "branch", "has_criterion", "has_reason", "endorses_trap", "found_trap",
-                  "defends", "hold_phrase", "student_counter", "revision_intent", "premises_found", "safety"):
-            if k in data and data[k] is not None:
-                out[k] = data[k]
+        kinds = {"response_types": list, "premises_found": list, "safety": list, "branch": str, "hold_phrase": str,
+                 "has_criterion": bool, "has_reason": bool, "endorses_trap": bool, "found_trap": bool,
+                 "defends": bool, "student_counter": bool, "revision_intent": bool}
+        for k, typ in kinds.items():      # 형식이 어긋난 값은 버리고 규칙 판별 값을 둔다
+            v = data.get(k)
+            if isinstance(v, typ) and (typ is not list or all(isinstance(x, str) for x in v)):
+                out[k] = v
+        # 처지 주의어는 규칙 판별과 합친다(AI가 지울 수 없다)
+        out["safety"] = sorted(set(base.get("safety") or []) | set(out.get("safety") or []))
         # 위기 신호·보류 구절·반례 판정은 규칙 판별도 함께 본다(어느 한쪽이 잡으면 잡힌 것)
         if base.has("R14") and "R14" not in out.types():
             out["response_types"] = ["R14"] + out.types()
         out["found_trap"] = bool(out.get("found_trap")) or base["found_trap"]
         out["hold_phrase"] = out.get("hold_phrase") if (out.get("hold_phrase") or "") in text else base["hold_phrase"]
-        if quote_ok(data.get("quote", ""), [text]) and len(words(data.get("quote", ""))) <= 8:
+        if isinstance(data.get("quote"), str) and quote_ok(data["quote"], [text]) and len(words(data.get("quote", ""))) <= 8:
             out["quote"] = data["quote"].strip(" '\"‘’“”")
         out["source"] = "ai"
         return out

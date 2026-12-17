@@ -14,7 +14,7 @@ from __future__ import annotations
 from src.arche.content import LABELS, Common, Session, common
 from src.arche.state import ArcheState, Plan, Run, Turn, Version, now
 from src.arche.tutor import Analysis, Tutor
-from src.arche.validate import bigrams, pick_quote, similar, words
+from src.arche.validate import bigrams, fix_josa, pick_quote, sentences, similar, words
 
 TRAP_ORDER = ["T1", "T2", "T3"]
 
@@ -71,9 +71,13 @@ class ArcheEngine:
             questions=questions, check_quote=check_quote, use_llm=use_llm, context=context)
         return r.add("ai", text, plan=plan, validation=val)
 
-    def _q(self, text: str, keys: bool = True) -> str:
+    def _q(self, text: str, keys: bool = True, whole: bool = False) -> str:
         kws = [w for b in self.sess.pack.branches.values() for w in b.keywords] if keys else []
-        return pick_quote(text, kws)
+        return pick_quote(text, kws, whole=whole)
+
+    def _qv(self, text: str) -> str:
+        """판·종합·글 인용: 문장 끝 서술어까지 든 마디."""
+        return self._q(text, whole=True)
 
     # ------------------------------------------------------------ 시작·1마당
     def start(self) -> Run:
@@ -84,7 +88,7 @@ class ArcheEngine:
         r.stage = "m1"
         inh = r.inherits_from or {}
         if inh.get("synthesis"):
-            q = self._q(inh["synthesis"])
+            q = self._qv(inh["synthesis"])
             plan = Plan(quote=q, quote_src="inherited", bridge="화두", tool="화두 던지기", intent="대표 종합과 화두 잇기")
             self._say(r, plan, self.sess.pack.first_question_inherit.format(quote=q), use_llm=False)
         else:   # 대표 회차 기록이 없으면 대표 회차 규칙대로 연다(C1 예외: 학생 말이 아직 없음)
@@ -92,6 +96,29 @@ class ArcheEngine:
             self._say(r, plan, f"{self.sess.hwadu} 떠오르는 대로 써 주세요.", check_quote=False, use_llm=False,
                       questions=max(1, self.sess.hwadu.count("?")))
         return r
+
+    def _guard(self, r: Run) -> None:
+        if r.crisis:
+            raise StageError("문답을 멈춘 상태예요. 담당 선생님과 먼저 이야기해 주세요.")
+
+    def _screen(self, r: Run, *texts: str) -> Turn | None:
+        """문답 밖의 글(v0·고쳐 쓰기·스틸맨·종합·에세이)도 위기 신호와 처지 주의어를 본다."""
+        t = " ".join(x for x in texts if x)
+        hits = [w for w in self.sess.pack.safety_terms if w in t]
+        if hits:
+            r.flag("MUST", f"학생 자신·가족의 처지가 드러남({', '.join(hits)}) — 익명 갈래 공개 제외, 교사 직접 확인")
+        if any(m in t for m in self.com.response_markers.get("R14", [])):
+            r.crisis = True
+            r.flag("MUST", "위기 신호(R14) — 문답 멈춤, 안전 절차")
+            return r.add("system", self.com.crisis_message)
+        return None
+
+    def reopen(self) -> None:
+        """교사가 학생과 이야기한 뒤 문답을 다시 연다(위기 신호 오판 포함)."""
+        r = self.ensure_run()
+        if r.crisis:
+            r.crisis = False
+            r.add("system", "선생님이 문답을 다시 열었어요.")
 
     def say(self, text: str, *, counter: bool = False) -> Turn:
         """학생의 문답 한 턴(1·2·3·4마당)."""
@@ -105,6 +132,8 @@ class ArcheEngine:
         if r.stage not in ("m1", "m2", "m3", "m4", "m5"):
             raise StageError("지금은 문답을 하는 단계가 아니에요.")
         prev = r.student_turns()
+        if prev and prev[-1].text == text and r.turns and r.turns[-1].role != "student":
+            return r.turns[-1]          # 두 번 눌린 같은 글: 바퀴를 다시 세지 않는다
         last_ai = r.ai_turns()[-1].text if r.ai_turns() else ""
         d = self.sess.pack.defense.get(r.defense.branch) if r.defense.shown else None
         a = self.tutor.analyze(text, sess=self.sess, com=self.com, stage=r.stage,
@@ -148,12 +177,16 @@ class ArcheEngine:
     def save_v0(self, text: str) -> Turn:
         self.tutor.begin()
         r = self.ensure_run()
+        self._guard(r)
         if r.stage != "m1":
             raise StageError("v0는 1마당에서 저장해요.")
         text = (text or "").strip()
         if len(text) < self.cfg.get("v0_min_chars", 30):
             raise StageError(f"v0는 {self.cfg.get('v0_min_chars', 30)}자 이상, 한 문장 이상으로 써 주세요. "
                              "AI가 대신 묶어 주지 않아요.")
+        stop = self._screen(r, text)
+        if stop:
+            return stop
         a = self.tutor.analyze(text, sess=self.sess, com=self.com, stage="m1")
         r.versions.append(Version(n=0, text=text, stage="m1", branch=a.get("branch", ""),
                                   turn_id=r.turns[-1].id if r.turns else 0))
@@ -170,6 +203,7 @@ class ArcheEngine:
     def save_stance(self, criteria: list[str], rows: dict[str, dict], unknown_reason: str = "") -> Turn:
         self.tutor.begin()
         r = self.ensure_run()
+        self._guard(r)
         if r.stage != "m2":
             raise StageError("입장 지도는 2마당에서 적어요.")
         crit = [(c or "").strip() for c in criteria][:2]
@@ -194,7 +228,7 @@ class ArcheEngine:
         r.stance = {k: StanceRow(**v) for k, v in stance.items()}
         r.unknown_reason = unknown_reason.strip()
         trap = self.sess.pack.trap.passage
-        if r.stance[trap].dist in ("같다", "가깝다"):
+        if r.stance[trap].dist in ("같다", "가깝다", "조금 가깝다"):
             r.clues.append({"kind": "볼 장면", "what": f"입장 지도 ({trap})를 '{r.stance[trap].dist}'로 둠", "at": now()})
         # 이어가는 물음: 학생이 쓴 칸 하나를 인용해 어느 문장에서 봤는지 묻는다
         lab = next((k for k, v in r.stance.items() if len(words(v.c1)) >= 2), None) or \
@@ -228,6 +262,7 @@ class ArcheEngine:
     def finish_m2(self) -> Turn:
         self.tutor.begin()
         r = self.ensure_run()
+        self._guard(r)
         if r.stage != "m2" or not r.stance or len(r.criteria) < 2:
             raise StageError("기준 두 가지와 입장 지도 다섯 칸을 먼저 저장해 주세요.")
         r.stage = "m3"
@@ -246,10 +281,10 @@ class ArcheEngine:
 
     def _m3_open(self, r: Run) -> Turn:
         v0 = r.versions[0].text if r.versions else ""
-        q = self._q(v0)
+        q = self._qv(v0)
         trap = self.sess.pack.trap
         row = r.stance.get(trap.passage)
-        if row and row.dist in ("같다", "가깝다"):      # 2마당에서 함정 글을 가깝게 둔 학생: 그 칸에 쓴 말로 연다
+        if row and row.dist in ("같다", "가깝다", "조금 가깝다"):      # 2마당에서 함정 글을 가깝게 둔 학생: 그 칸에 쓴 말로 연다
             cell = row.c1 if len(words(row.c1)) >= 2 else row.c2 if len(words(row.c2)) >= 2 else ""
             if cell:
                 return self._trap_enter(r, self._q(cell, keys=False), "stance",
@@ -317,10 +352,7 @@ class ArcheEngine:
         q = a.get("quote") or self._q(text)
         tr = r.trap
         # 반례 장부: 반례(직전 물음의 사례 또는 학생이 만든 반례)에 판을 고치지 않고 방어·보류로 답함
-        last = r.ai_turns()[-1] if r.ai_turns() else None
-        hold = a.get("hold_phrase") or ""
-        if (a.get("defends") or hold) and not a.get("found_trap") and last and last.plan and last.plan.case:
-            r.ledger.append(_ledger_line(r, last, self._defense_phrase(text, hold), hold))
+        self._record_ledger(r, text, a)
         if tr.step in TRAP_ORDER:
             return self._trap_step(r, text, a)
         if tr.step == "T0" and a.get("endorses_trap") and not tr.started:
@@ -329,6 +361,13 @@ class ArcheEngine:
         if unfold:
             return unfold
         return self._respond(r, text, a, q)
+
+    def _record_ledger(self, r: Run, text: str, a: Analysis) -> None:
+        """반례 장부(3·4마당): 직전 물음의 사례(또는 학생 반례)에 판을 고치지 않고 방어·보류로 답한 줄."""
+        last = r.ai_turns()[-1] if r.ai_turns() else None
+        hold = a.get("hold_phrase") or ""
+        if (a.get("defends") or hold) and not a.get("found_trap") and last and last.plan and last.plan.case:
+            r.ledger.append(_ledger_line(r, last, self._defense_phrase(text, hold), hold))
 
     def _maybe_unfold(self, r: Run, q: str, text: str) -> Turn | None:
         n = len(r.ledger)
@@ -339,7 +378,8 @@ class ArcheEngine:
         if len(open_lines) < 2:
             return None
         r.unfolds += 1
-        cases = ", ".join(f"'{_short(x.case)}'" for x in open_lines[-3:])
+        width = 40 if len(open_lines) <= 3 else 22          # 풀리지 않은 줄을 모두 인용
+        cases = ", ".join(f"'{_short(x.case, width)}'" for x in open_lines)
         phrase = self._common_phrase(open_lines)
         led = self.sess.pack.ledger
         if led.mode == "hold" and led.unfold_template:
@@ -438,21 +478,35 @@ class ArcheEngine:
         if r.stage not in ("m3", "m4"):
             raise StageError("생각 고쳐 쓰기는 3·4마당에서 해요.")
         text, reason, kept = (text or "").strip(), (reason or "").strip(), (kept or "").strip()
+        self._guard(r)
         if len(text) < 10:
             raise StageError("고친 생각을 한 문장 이상 써 주세요.")
         prev = r.latest()
+        if prev and prev.text == text:
+            if prev.n and r.turns:
+                return r.turns[-1]      # 두 번 눌린 같은 판
+            raise StageError("지금 판과 같은 글이에요. 고친 생각을 써 주세요.")
+        stop = self._screen(r, text, reason, kept)
+        if stop:
+            return stop
         if not reason or not kept:   # R12: 이유 없는 수정은 판으로 올리지 않고 예전 판을 다시 보여 주며 묻는다
             r.unreasoned.append({"text": text, "reason": reason, "kept": kept, "at": now(), "stage": r.stage})
             if len(r.unreasoned) >= 2:
                 r.flag("LOOK", "이유 없는 수정")
             q = self._q(prev.text) if prev else self._q(text)
             plan = Plan(quote=q, quote_src="latest", bridge="이전 말", tool="바꾼 이유 묻기", intent="R12 — 이유와 남긴 것")
-            return self._say(r, plan, f"지금 판은 '{q}'예요. 바꾼다면, 바꾼 이유와 예전 판에서 남길 것은 무엇인가요?", use_llm=False)
+            return self._say(r, plan, f"지금 판은 '{q}'라는 생각이에요. 바꾼다면, 바꾼 이유와 예전 판에서 남길 것은 무엇인가요?", use_llm=False)
         a = self.tutor.analyze(text, sess=self.sess, com=self.com, stage=r.stage)
         v = Version(n=len(r.versions), text=text, reason_quote=reason, kept=kept, stage=r.stage,
                     branch=a.get("branch") or (prev.branch if prev else ""), turn_id=r.turns[-1].id if r.turns else 0)
         r.versions.append(v)
-        for line in r.ledger:            # 결함을 인정하고 판을 고쳤으므로 열린 줄을 '풀림'으로
+        # 결함을 인정한 줄만 '풀림'으로: 바꾼 이유·새 판과 겹치는 줄, 없으면 가장 최근의 열린 줄
+        open_lines = [x for x in r.ledger if not x.resolved]
+        said = bigrams(reason + " " + text)
+        hit = [x for x in open_lines if len(bigrams(x.case + " " + x.phrase) & said) >= 2]
+        if any(t.plan and t.plan.intent == "반례 장부 펼치기" for t in r.ai_turns()[-2:]):
+            hit = open_lines            # 펼친 줄들에 공통으로 걸린 것을 인정하고 고친 판
+        for line in hit or open_lines[-1:]:
             line.resolved = True
         r.add("system", f"v{v.n}로 저장했어요.")
         q = self._q(reason, keys=False) or self._q(text)
@@ -470,12 +524,13 @@ class ArcheEngine:
     def go_m4(self) -> Turn:
         self.tutor.begin()
         r = self.ensure_run()
+        self._guard(r)
         if r.stage != "m3" or not self.m3_status().get("done"):
             raise StageError("3마당을 마치려면 3바퀴 이상, 직접 만든 반례 2개 이상, 생각 고쳐 쓰기 1회 이상이 필요해요.")
         r.stage = "m4"
-        q = self._q(r.latest().text)
+        q = self._qv(r.latest().text)
         plan = Plan(quote=q, quote_src="latest", bridge="제시문", tool="반대편 대변", intent="가장 먼 글 고르기")
-        return self._say(r, plan, f"지금 당신의 생각은 '{q}'예요. 입장 지도에서 이것과 가장 먼 글은 어느 것인가요?", use_llm=False)
+        return self._say(r, plan, f"지금 생각은 '{q}'라는 쪽이에요. 입장 지도에서 이것과 가장 먼 글은 어느 것인가요?", use_llm=False)
 
     def farthest_candidates(self) -> list[str]:
         r = self.run
@@ -487,6 +542,7 @@ class ArcheEngine:
     def save_steelman(self, farthest: str, text: str) -> Turn:
         self.tutor.begin()
         r = self.ensure_run()
+        self._guard(r)
         if r.stage != "m4":
             raise StageError("스틸맨은 4마당에서 써요.")
         text = (text or "").strip()
@@ -494,18 +550,25 @@ class ArcheEngine:
             raise StageError("가장 먼 글을 하나 골라 주세요.")
         if len(text) < 20:
             raise StageError("그 글의 편에서 내 생각을 가장 강하게 반박하는 말을 두 문장 이상 써 주세요.")
+        stop = self._screen(r, text)
+        if stop:
+            return stop
         first = not r.steelman
         r.farthest, r.steelman = farthest, text
         latest = r.latest().text
         on_target = len(bigrams(text) & bigrams(latest)) >= 3
         if first and not on_target:
-            kw = self._q(latest)
+            kw = self._qv(latest)
             plan = Plan(quote=kw, quote_src="latest", bridge="이전 말", tool="반대편 대변", intent="반박이 핵심 낱말을 겨누는가")
             return self._say(r, plan, f"그 반박은 당신 판의 '{kw}'를 겨누나요?", use_llm=False)
         return self._show_defense(r)
 
     def choose_branch(self, branch: str) -> Turn:
+        self.tutor.begin()
         r = self.ensure_run()
+        self._guard(r)
+        if r.stage != "m4" or not r.steelman or r.defense.shown:
+            raise StageError("갈래 고르기는 4마당에서 반박을 저장한 뒤에 해요.")
         if branch not in self.sess.pack.defense:
             raise StageError("가장 가까운 생각을 하나 골라 주세요.")
         r.defense.branch = branch
@@ -529,7 +592,7 @@ class ArcheEngine:
             return r.add("system", "변호 논증을 보기 전에, 아래 생각 가운데 지금 내 생각과 가장 가까운 것을 하나 골라 주세요.")
         r.defense.branch = br
         d = self.sess.pack.defense[br]
-        q = self._q(r.latest().text)
+        q = self._qv(r.latest().text)
         r.defense.text = d.skeleton
         r.defense.shown = True
         plan = Plan(quote=q, quote_src="latest", bridge="이전 말", tool="변호 논증", intent="숨은 전제 찾기")
@@ -544,6 +607,7 @@ class ArcheEngine:
             plan = Plan(quote=q, quote_src="recent", bridge="제시문", tool="반대편 대변", intent="스틸맨 쓰게 하기")
             return self._say(r, plan, f"'{q}'라고 했어요. 가장 먼 글의 사람이라면 당신 생각의 어디를 가장 먼저 공격할까요?",
                              recent=text, instruction="반박을 대신 다듬어 주지 않는다. 숨은 전제를 먼저 말하지 않는다.")
+        self._record_ledger(r, text, a)
         r.defense.responses += 1
         d = self.sess.pack.defense[r.defense.branch]
         new = [i for i in (a.get("premises_found") or []) if isinstance(i, int) and 0 <= i < len(d.premises)
@@ -556,7 +620,8 @@ class ArcheEngine:
             return self._say(r, plan, f"'{q}'라고 했어요. 그렇게 논증이 말하지 않고 깔고 있는 것을 '숨은 전제'라고 불러요. {tail}",
                              use_llm=False, recent=text, max_len=200)
         if a.has("R6"):
-            plan = Plan(quote=q, quote_src="recent", bridge="구체 사례", tool="귀결 추적", intent="AI 논증에 바로 동의 — 귀결")
+            plan = Plan(quote=q, quote_src="recent", bridge="구체 사례", tool="귀결 추적", intent="AI 논증에 바로 동의 — 귀결",
+                        case="3마당에서 직접 만든 반례")
             return self._say(r, plan, f"'{q}'라고 동의했어요. 이 논증대로라면, 당신이 3마당에서 만든 반례 속 사람은 어떻게 되나요?",
                              recent=text)
         steps = [s.strip() for s in d.skeleton.split("→")]
@@ -575,14 +640,15 @@ class ArcheEngine:
     def go_m5(self) -> Turn:
         self.tutor.begin()
         r = self.ensure_run()
+        self._guard(r)
         if r.stage != "m4" or not self.m4_done():
             raise StageError("4마당을 마치려면 스틸맨 하나와 변호 논증 점검 한 번이 필요해요.")
         r.stage = "m5"
-        v0, lt = self._q(r.versions[0].text), self._q(r.latest().text)
+        v0, lt = self._qv(r.versions[0].text), self._qv(r.latest().text)
         inh = (r.inherits_from or {}).get("synthesis", "")
         plan = Plan(quote=lt, quote_src="latest", bridge="이전 말", tool="종합 청하기", intent="v0·최신 판·대표 종합 나란히")
-        lead = f"대표 회차에서는 '{self._q(inh)}', " if inh else ""
-        return self._say(r, plan, f"{lead}처음엔 '{v0}', 지금은 '{lt}'예요. 지금 생각을 종합으로, 막힌 곳은 남은 질문으로 "
+        lead = f"대표 회차에서는 '{self._qv(inh)}', " if inh else ""
+        return self._say(r, plan, f"{lead}처음엔 '{v0}', 지금은 '{lt}'라는 생각이에요. 지금 생각을 종합으로, 막힌 곳은 남은 질문으로 "
                                   "적어 볼까요?", use_llm=False, max_len=240)
 
     def _m5(self, r: Run, text: str, a: Analysis) -> Turn:
@@ -596,20 +662,24 @@ class ArcheEngine:
     def save_synthesis(self, synthesis: str, remaining: str) -> Turn:
         self.tutor.begin()
         r = self.ensure_run()
+        self._guard(r)
         if r.stage != "m5":
             raise StageError("종합은 5마당에서 써요.")
         synthesis, remaining = (synthesis or "").strip(), (remaining or "").strip()
         if len(synthesis) < 20 or len(remaining) < 5:
             raise StageError("잠정적 종합(두 문장 안팎)과 남은 질문(한 문장)을 모두 써 주세요.")
+        stop = self._screen(r, synthesis, remaining)
+        if stop:
+            return stop
         nudged = any(t.plan and t.plan.intent == "종합에 반박 넣기" for t in r.ai_turns())
         if not nudged and r.steelman and similar(synthesis, r.latest().text) >= 0.85:
-            q = self._q(synthesis)
+            q = self._qv(synthesis)
             plan = Plan(quote=q, quote_src="recent", bridge="이전 말", tool="일관성 대조", intent="종합에 반박 넣기")
             return self._say(r, plan, f"'{q}'는 최신 판과 거의 같아요. 4마당에서 쓴 반박은 종합 어디에 들어갔나요?",
                              use_llm=False, recent=synthesis)
         r.synthesis, r.remaining = synthesis, remaining
         fq = self.sess.pack.final_question
-        q = self._q(synthesis)
+        q = self._qv(synthesis)
         plan = Plan(quote=q, quote_src="recent", bridge="제시문", tool="마지막 물음", intent=f"다루지 않은 글({fq.passage}) 자리에서")
         t = self._say(r, plan, fq.template.format(quote=q), use_llm=False, recent=synthesis, max_len=220)
         r.final_question = t.text
@@ -618,9 +688,10 @@ class ArcheEngine:
 
     # ------------------------------------------------------------ 에세이·회차 마침
     def submit_essay(self, text: str, *, confirm: bool = False) -> str:
-        """돌려주는 값: 'warn'(분량 알림 한 번) | 'ok'."""
+        """돌려주는 값: 'warn'(분량 알림 한 번) | 'ok' | 'crisis'(위기 신호로 멈춤)."""
         self.tutor.begin()
         r = self.ensure_run()
+        self._guard(r)
         if r.stage != "essay":
             raise StageError("에세이는 5마당을 마친 뒤에 써요.")
         text = (text or "").strip()
@@ -628,6 +699,9 @@ class ArcheEngine:
         n = len(text)
         if n < 100:
             raise StageError("에세이를 네 부분으로 나눠 써 주세요(800자 안팎).")
+        if self._screen(r, text):
+            r.essay = text
+            return "crisis"
         if not (lo <= n <= hi) and not (confirm or r.essay_warned):
             r.essay_warned = True
             r.essay = text
@@ -649,20 +723,20 @@ class ArcheEngine:
         marks = sum(1 for m in "①②③④" if m in essay)
         paras = len([p for p in essay.split("\n") if p.strip()])
         parts = max(marks, min(paras, 4))
-        q = self._q(essay)
+        q = self._qv((sentences(essay) or [essay])[0])
         s1 = (f"'{q}'로 시작하는 글에 네 부분이 모두 보여요." if parts >= 4 else
               f"'{q}'로 시작하는 글에서 네 부분 가운데 {parts}부분이 보여요. 빠진 부분이 무엇인지 문항의 ①~④와 대어 보세요.")
         own = len(bigrams(essay) & bigrams(r.steelman)) >= 6 if r.steelman else False
         s2 = ("셋째 부분의 반론은 4마당에서 직접 쓴 반박과 이어져 있어요." if own else
               "셋째 부분의 반론이 4마당에서 직접 쓴 반박과 같은 것인지 한 번 대어 보세요.")
-        return s1 + " " + s2
+        return fix_josa(s1 + " " + s2)
 
     def _two_lines(self, r: Run) -> dict:
-        v0, lt = self._q(r.versions[0].text), self._q(r.latest().text)
+        v0, lt = self._qv(r.versions[0].text), self._qv(r.latest().text)
         did = (f"처음의 '{v0}'에서 출발해 생각을 {r.revisions()}번 고쳐 썼고, 지금은 '{lt}'에 이르렀습니다."
                if r.revisions() else f"처음의 '{v0}'를 반례에 맞서 지켜 냈습니다.")
         nxt = f"남긴 질문 '{_short(r.remaining, 60)}'을 다음 회차에서 이어서 생각해 보세요."
-        return {"did": did, "next": nxt, "draft": True, "teacher_confirmed": False}
+        return {"did": fix_josa(did), "next": fix_josa(nxt), "draft": True, "teacher_confirmed": False}
 
     def _look_flags(self, r: Run) -> None:
         if len(r.ledger) >= 4 and r.revisions() == 0:

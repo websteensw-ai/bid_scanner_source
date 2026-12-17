@@ -4,6 +4,9 @@
 <div class="nx-hero"><div class="nx-eyebrow">지도 교사 · {{ sess.id }} {{ sess.title }}</div><h2>진행과 진단 근거</h2>
   <p>지금 {{ STAGE_KO[r.stage] }} · 시작 {{ r.started_at }}{% if r.finished_at %} · 마침 {{ r.finished_at }}{% endif %}</p></div>
 {% for f in r.flags %}<div class="alert {{ 'warn' if f.level == 'MUST' else 'info' }}"><b>{{ f.level }}</b> {{ f.why }}</div>{% endfor %}
+{% if r.crisis %}<form class="card row-between" method="post" action="/teacher/arche/{{ student }}/{{ sess.id }}/reopen">
+  <span class="small">위기 신호로 문답이 멈춰 있어요. 학생과 먼저 이야기한 뒤, 문제가 없으면 다시 열어 주세요.</span>
+  <button class="btn">학생과 이야기했어요 — 문답 다시 열기</button></form>{% endif %}
 <div class="grid2">
 <div class="card"><div class="nx-label">교사용 진단 (수준은 교사가 확정)</div>
   <table class="arche-map">{% for d in diag %}<tr><td>{{ d.item }}</td><td>{{ d.evidence }}{% if d.suggest %} · 참고: {{ d.suggest }}{% endif %}</td></tr>{% endfor %}</table></div>
@@ -23,12 +26,16 @@
   <p class="small"><b>종합</b> {{ r.synthesis }}<br><b>남은 질문</b> {{ r.remaining }}</p>
   {% if r.essay %}<details><summary class="small">에세이 ({{ r.essay|length }}자)</summary><p class="small pre">{{ r.essay }}</p></details>
   <p class="small"><b>AI 확인(두 문장)</b> {{ r.essay_check }}</p>
-  <p class="small"><b>두 줄 진단 초안</b> 이번에 한 것: {{ r.two_lines.did }}<br>다음에 해 볼 것: {{ r.two_lines.next }}</p>{% endif %}</div>
+  {% if r.two_lines %}<form method="post" action="/teacher/arche/{{ student }}/{{ sess.id }}/confirm">
+    <div class="nx-label">두 줄 진단 {{ '(확정됨 · 학생에게 보임)' if r.two_lines.teacher_confirmed else '(초안 · 확정하면 학생에게 보임)' }}</div>
+    <label class="field"><span>이번에 한 것</span><textarea name="did" rows="2">{{ r.two_lines.did }}</textarea></label>
+    <label class="field"><span>다음에 해 볼 것</span><textarea name="next" rows="2">{{ r.two_lines.next }}</textarea></label>
+    <button class="btn primary">{{ '고친 내용으로 다시 확정' if r.two_lines.teacher_confirmed else '확인하고 학생에게 보내기' }}</button></form>{% endif %}{% endif %}</div>
 </div>
-<div class="card"><div class="nx-label">턴 기록 (계획 · 검증)</div>
-  {% for t in r.turns %}<div class="arche-turn {{ t.role }}"><span class="muted small">#{{ t.id }} {{ STAGE_KO[t.stage] }}{% if t.round %} · {{ t.round }}바퀴{% endif %}{% if t.response_types %} · {{ t.response_types|join(',') }}{% endif %}{% if t.student_counter %} · 학생 반례{% endif %}</span>
+<div class="card"><div class="nx-label">문답 원문{{ ' (관리자: 계획 · 검증 값 표시)' if internals }}</div>
+  {% for t in r.turns %}<div class="arche-turn {{ t.role }}"><span class="muted small">#{{ t.id }} {{ STAGE_KO[t.stage] }}{% if t.round %} · {{ t.round }}바퀴{% endif %}{% if internals and t.response_types %} · {{ t.response_types|join(',') }}{% endif %}{% if t.student_counter %} · 학생 반례{% endif %}</span>
     <div>{{ t.text }}</div>
-    {% if t.plan %}<div class="small muted">계획: 인용 "{{ t.plan.quote }}"({{ t.plan.quote_src }}) · 도구 {{ t.plan.tool }} · 사다리 {{ t.plan.ladder }} · {{ t.plan.intent }}{% if t.validation %} · 검증 {{ '통과' if t.validation.passed else '실패' }}{% if t.validation.failed %} {{ t.validation.failed|join(',') }}{% endif %}{% if t.validation.regenerated %} · 다시 만들기 {{ t.validation.regenerated }}회{% endif %}{% if t.validation.basic_used %} · 기본 물음{% endif %}{% endif %}</div>{% endif %}
+    {% if internals and t.plan %}<div class="small muted">계획: 인용 "{{ t.plan.quote }}"({{ t.plan.quote_src }}) · 도구 {{ t.plan.tool }} · 사다리 {{ t.plan.ladder }} · {{ t.plan.intent }}{% if t.validation %} · 검증 {{ '통과' if t.validation.passed else '실패' }}{% if t.validation.failed %} {{ t.validation.failed|join(',') }}{% endif %}{% if t.validation.regenerated %} · 다시 만들기 {{ t.validation.regenerated }}회{% endif %}{% if t.validation.basic_used %} · 기본 물음{% endif %}{% endif %}</div>{% endif %}
   </div>{% endfor %}
 </div>
 {% endblock %}

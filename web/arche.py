@@ -42,10 +42,26 @@ def _save(state, eng: ArcheEngine, user: dict) -> None:
     _main.get_store().save(state, is_demo=state.student_id.startswith("demo-"), name=user.get("name", ""))
 
 
-def _page(request: Request, user: dict, eng: ArcheEngine, error: str = "", **extra) -> HTMLResponse:
+def _mode_text(text: str, school: bool = True) -> str:
+    """'(학교 모드에서만 표시)' / '(개인 모드에서만 표시)' 문장을 학습 방식에 맞게 고른다.
+    지금은 모든 학생이 담당 선생님이 있는 학교 모드로 배정된다."""
+    import re
+    keep, drop = ("학교", "개인") if school else ("개인", "학교")
+    out = []
+    for sent in re.split(r"(?<=[.。])\s+", text or ""):
+        if f"({drop} 모드에서만 표시)" in sent or sent.startswith(f"({drop} 모드)"):
+            continue
+        out.append(sent.replace(f"({keep} 모드에서만 표시)", "").replace(f"({keep} 모드) ", "").strip())
+    return " ".join(x for x in out if x)
+
+
+def _page(request: Request, user: dict, eng: ArcheEngine, error: str = "", form: dict | None = None,
+          **extra) -> HTMLResponse:
     r = eng.run
     sess = eng.sess
     view = sess.student_view()
+    view["rules_text"] = _mode_text(view.get("rules_text", ""))
+    view["essay_prompt"] = _mode_text(view.get("essay_prompt", ""))
     stage = r.stage if r else "rules"
     return render(request, "arche_session.html", s=view, r=r, stage=stage, STAGE_KO=STAGE_KO, STAGES=STAGES,
                   show_passages=stage in OPEN_PASSAGES, DISTANCES=DISTANCES, m3=eng.m3_status(),
@@ -53,7 +69,7 @@ def _page(request: Request, user: dict, eng: ArcheEngine, error: str = "", **ext
                   branches={k: b.name for k, b in sess.pack.branches.items()}, cfg=common().config,
                   card=eng.concept_card() if stage == "done" else {}, recs=eng.recommend() if stage == "done" else [],
                   variation=sess.variation_notice, inherited=(r.inherits_from if r else {}) or {},
-                  error=error, **extra)
+                  error=error, form=form or {}, **extra)
 
 
 # ---------------------------------------------------------------- 학생
@@ -76,14 +92,28 @@ def arche_session(request: Request, sid: str, err: str = ""):
     return _page(request, user, eng, error=err)
 
 
-def _act(request: Request, sid: str, fn):
+_ACTIONS = {"start", "say", "v0", "stance", "m2done", "revise", "m4", "steelman", "branch", "m5", "synthesis", "essay"}
+
+
+@router.get("/arche/{sid}/{action}")
+def arche_action_get(request: Request, sid: str, action: str):
+    """보내기 뒤 새로고침·뒤로 가기로 동작 주소를 GET으로 열면 회차 화면으로 돌려보낸다."""
+    require(request, "student")
+    if action not in _ACTIONS:
+        raise Forbidden()
+    return redirect(f"/arche/{sid}")
+
+
+def _act(request: Request, sid: str, fn, form=None):
     user = require(request, "student")
     state, eng = _load(user, sid)
     try:
         out = fn(eng)
     except StageError as e:
-        _save(state, eng, user)        # 학생 글은 잃지 않는다(이유 없는 수정 기록 등)
-        return _page(request, user, eng, error=str(e))
+        _save(state, eng, user)        # 학생 글은 잃지 않는다: 기록을 남기고, 방금 쓴 글은 입력 칸에 되돌려 놓는다
+        kept = {k: str(v) for k, v in (form or {}).items()}
+        kept["_f"] = request.url.path.rstrip("/").rsplit("/", 1)[-1]
+        return _page(request, user, eng, error=str(e), form=kept)
     _save(state, eng, user)
     if isinstance(out, HTMLResponse):
         return out
@@ -98,13 +128,13 @@ async def arche_start(request: Request, sid: str):
 @router.post("/arche/{sid}/say")
 async def arche_say(request: Request, sid: str):
     f = await request.form()
-    return _act(request, sid, lambda e: e.say(str(f.get("text", "")), counter=bool(f.get("counter"))))
+    return _act(request, sid, lambda e: e.say(str(f.get("text", "")), counter=bool(f.get("counter"))), form=f)
 
 
 @router.post("/arche/{sid}/v0")
 async def arche_v0(request: Request, sid: str):
     f = await request.form()
-    return _act(request, sid, lambda e: e.save_v0(str(f.get("text", ""))))
+    return _act(request, sid, lambda e: e.save_v0(str(f.get("text", ""))), form=f)
 
 
 @router.post("/arche/{sid}/stance")
@@ -113,7 +143,7 @@ async def arche_stance(request: Request, sid: str):
     crit = [str(f.get("crit1", "")).strip() or str(f.get("pick1", "")), str(f.get("crit2", "")).strip() or str(f.get("pick2", ""))]
     rows = {lab: {"c1": str(f.get(f"c1_{lab}", "")), "c2": str(f.get(f"c2_{lab}", "")), "dist": str(f.get(f"d_{lab}", ""))}
             for lab in LABELS}
-    return _act(request, sid, lambda e: e.save_stance(crit, rows, str(f.get("unknown_reason", ""))))
+    return _act(request, sid, lambda e: e.save_stance(crit, rows, str(f.get("unknown_reason", ""))), form=f)
 
 
 @router.post("/arche/{sid}/m2done")
@@ -124,7 +154,7 @@ async def arche_m2done(request: Request, sid: str):
 @router.post("/arche/{sid}/revise")
 async def arche_revise(request: Request, sid: str):
     f = await request.form()
-    return _act(request, sid, lambda e: e.revise(str(f.get("text", "")), str(f.get("reason", "")), str(f.get("kept", ""))))
+    return _act(request, sid, lambda e: e.revise(str(f.get("text", "")), str(f.get("reason", "")), str(f.get("kept", ""))), form=f)
 
 
 @router.post("/arche/{sid}/m4")
@@ -135,13 +165,13 @@ async def arche_m4(request: Request, sid: str):
 @router.post("/arche/{sid}/steelman")
 async def arche_steelman(request: Request, sid: str):
     f = await request.form()
-    return _act(request, sid, lambda e: e.save_steelman(str(f.get("farthest", "")), str(f.get("text", ""))))
+    return _act(request, sid, lambda e: e.save_steelman(str(f.get("farthest", "")), str(f.get("text", ""))), form=f)
 
 
 @router.post("/arche/{sid}/branch")
 async def arche_branch(request: Request, sid: str):
     f = await request.form()
-    return _act(request, sid, lambda e: e.choose_branch(str(f.get("branch", ""))))
+    return _act(request, sid, lambda e: e.choose_branch(str(f.get("branch", ""))), form=f)
 
 
 @router.post("/arche/{sid}/m5")
@@ -152,7 +182,7 @@ async def arche_m5(request: Request, sid: str):
 @router.post("/arche/{sid}/synthesis")
 async def arche_synthesis(request: Request, sid: str):
     f = await request.form()
-    return _act(request, sid, lambda e: e.save_synthesis(str(f.get("synthesis", "")), str(f.get("remaining", ""))))
+    return _act(request, sid, lambda e: e.save_synthesis(str(f.get("synthesis", "")), str(f.get("remaining", ""))), form=f)
 
 
 @router.post("/arche/{sid}/essay")
@@ -163,7 +193,7 @@ async def arche_essay(request: Request, sid: str):
     try:
         res = eng.submit_essay(str(f.get("text", "")), confirm=bool(f.get("confirm")))
     except StageError as e:
-        return _page(request, user, eng, error=str(e))
+        return _page(request, user, eng, error=str(e), form={"text": str(f.get("text", "")), "_f": "essay"})
     _save(state, eng, user)
     if res == "warn":
         n = len(eng.run.essay)
@@ -212,7 +242,43 @@ def teacher_arche_run(request: Request, student: str, sid: str):
         return redirect("/teacher/arche")
     return render(request, "arche_teacher_run.html", r=eng.run, sess=eng.sess, STAGE_KO=STAGE_KO,
                   diag=eng.diagnosis(), m3=eng.m3_status(), student=student, card=eng.concept_card(),
-                  defense=eng.sess.pack.defense.get(eng.run.defense.branch))
+                  defense=eng.sess.pack.defense.get(eng.run.defense.branch), internals=user["role"] == "admin")
+
+
+def _teacher_act(request: Request, student: str, sid: str, fn):
+    user = require(request, "teacher")
+    who = next((s for s in _students(user) if s["id"] == student), None)
+    if not who:
+        raise Forbidden()
+    state, eng = _load(user, sid, student_id=student)
+    if not eng.run:
+        return redirect("/teacher/arche")
+    fn(eng)
+    state.arche = eng.state.model_dump(mode="json")
+    _main.get_store().save(state, is_demo=student.startswith("demo-"), name=who.get("display_name", ""))
+    return redirect(f"/teacher/arche/{student}/{sid}")
+
+
+@router.post("/teacher/arche/{student}/{sid}/confirm")
+async def teacher_arche_confirm(request: Request, student: str, sid: str):
+    """두 줄 진단을 교사가 다듬어 확정한다(학교 모드: 확정한 뒤에만 학생에게 보인다)."""
+    f = await request.form()
+
+    def go(eng):
+        tl = dict(eng.run.two_lines or {})
+        if not tl:
+            return
+        tl["did"] = str(f.get("did", "")).strip() or tl.get("did", "")
+        tl["next"] = str(f.get("next", "")).strip() or tl.get("next", "")
+        tl["teacher_confirmed"], tl["draft"] = True, False
+        eng.run.two_lines = tl
+    return _teacher_act(request, student, sid, go)
+
+
+@router.post("/teacher/arche/{student}/{sid}/reopen")
+async def teacher_arche_reopen(request: Request, student: str, sid: str):
+    """위기 신호로 멈춘 문답을, 교사가 학생과 이야기한 뒤 다시 연다."""
+    return _teacher_act(request, student, sid, lambda eng: eng.reopen())
 
 
 def _gloss(text: str, gl: list[dict]):

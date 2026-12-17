@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 STAGES = ["rules", "m1", "m2", "m3", "m4", "m5", "essay", "done"]
 STAGE_KO = {"rules": "규칙 안내", "m1": "1마당 화두 던지기", "m2": "2마당 상대 만나기", "m3": "3마당 논박 루프",
             "m4": "4마당 역할 바꾸기", "m5": "5마당 멈추기와 종합", "essay": "사유 에세이", "done": "회차 마침"}
-DISTANCES = ["같다", "가깝다", "멀다", "모르겠다"]
+DISTANCES = ["같다", "가깝다", "조금 가깝다", "멀다", "모르겠다"]
 
 
 def now() -> str:

@@ -34,17 +34,19 @@ def sentences(s: str) -> list[str]:
     return [x.strip() for x in _SENT.split(s or "") if x.strip()]
 
 
-_JOSA = re.compile(r"'([^'\n]+)'(이라고|이에요|예요|이|가|은|는|을|를|과|와|으로|로)(?=[\s,.?])")
+_JOSA = re.compile(r"'([^'\n]+)'(이라고|라고|이라면|라면|이에요|예요|이|가|은|는|을|를|과|와|으로|로)(?=[\s,.?!]|$)")
 _PAIR = {"이": ("이", "가"), "가": ("이", "가"), "은": ("은", "는"), "는": ("은", "는"), "을": ("을", "를"),
          "를": ("을", "를"), "과": ("과", "와"), "와": ("과", "와"), "으로": ("으로", "로"), "로": ("으로", "로"),
-         "이라고": ("이라고", "라고"), "이에요": ("이에요", "예요"), "예요": ("이에요", "예요")}
+         "이라고": ("이라고", "라고"), "라고": ("이라고", "라고"), "이라면": ("이라면", "라면"), "라면": ("이라면", "라면"), "이에요": ("이에요", "예요"), "예요": ("이에요", "예요")}
 
 
 def fix_josa(text: str) -> str:
     """인용 구절 뒤 조사를 받침에 맞춘다: '노력한 만큼'이 / '실적대로'가."""
     def rep(m):
         q, j = m.group(1), m.group(2)
-        last = q.strip()[-1:]
+        last = _hangul(q)[-1:]
+        if not last or q.rstrip()[-1:] not in "?!.…" + last:
+            return m.group(0)
         if not ("가" <= last <= "힣"):
             return m.group(0)
         jong = (ord(last) - 0xAC00) % 28
@@ -77,13 +79,22 @@ def quote_ok(quote: str, sources: list[str], min_words: int = 2) -> bool:
     return bool(q) and len(words(quote)) >= min_words and any(q in norm(s) for s in sources if s)
 
 
-def pick_quote(text: str, keywords: list[str] | None = None, max_words: int = 5) -> str:
-    """학생 글에서 두 어절 이상을 원문 그대로 고른다. 쉼표·문장 단위 마디 가운데 화두와 닿는 낱말이 있는
-    마디를 먼저 보고, 마디가 길면 서술어가 들어가도록 끝쪽 어절을 고른다."""
-    keywords = keywords or []
+_NATURAL = re.compile(r"(다|요|죠|까|서|고|면|지만|데|며|도|야|지|네|게|듯|든지|든가)$")
+
+
+def _hangul(w: str) -> str:
+    return re.sub(r"[^가-힣]", "", w)
+
+
+def pick_quote(text: str, keywords: list[str] | None = None, max_words: int = 5, whole: bool = False) -> str:
+    """학생 글에서 두 어절 이상을 원문 그대로 고른다. 화두와 닿는 낱말이 든 마디를 먼저 보고,
+    인용이 '…것이', '…아닐'처럼 말 중간에서 끊기지 않게 자연스러운 끝(…다, …요, …서, …면 등)에서 자른다.
+    whole=True 이면 쉼표에서 나누지 않고 문장 끝 서술어를 우선한다(판·종합 인용)."""
+    keywords = [k for k in (keywords or []) if k]
     segs = []
     for sent in sentences(text) or [text]:
-        segs += [x.strip(_TRIM) for x in re.split(r"[,，]", sent)]
+        parts = [sent] if whole else re.split(r"[,，]", sent)
+        segs += [x.strip(_TRIM) for x in parts]
     segs = [x for x in segs if len(words(x)) >= 2]
     if not segs:
         ws = words(text)
@@ -91,19 +102,32 @@ def pick_quote(text: str, keywords: list[str] | None = None, max_words: int = 5)
 
     def cut(seg: str) -> str:
         ws = words(seg)
-        if len(ws) <= max_words:
+        n = len(ws)
+        if n <= max_words + 3:
             return seg
-        hit = next((i for i, w in enumerate(ws) if any(k in w for k in keywords)), None)
-        a = hit if hit is not None and hit < len(ws) - max_words else len(ws) - max_words
-        while a > 0 and re.sub(r"[^가-힣]", "", ws[a]) in _BOUND:      # '수 없는'처럼 매인 말로 시작하지 않게
-            a -= 1
-        tail = hit is None or hit >= len(ws) - max_words
-        return " ".join(ws[a:] if tail else ws[a:a + max_words]).strip(_TRIM)
+        best, best_score = None, None
+        for a in range(n - 1):
+            if _hangul(ws[a]) in _BOUND:
+                continue
+            for e in range(a + 2, min(n, a + max_words + (4 if whole else 1)) + 1):
+                last = _hangul(ws[e - 1])
+                if e < n and (_hangul(ws[e]) in _BOUND or not _NATURAL.search(last) or last in _BOUND):
+                    continue
+                win = " ".join(ws[a:e])
+                score = (10 if any(k in win for k in keywords) else 0) + (3 if e == n else 0)
+                score += (20 if whole and e == n else 0) - abs((e - a) - max_words) * (0.3 if whole else 0.5)
+                clause = a == 0 or bool(_NATURAL.search(_hangul(ws[a - 1]))) or ws[a - 1].endswith(",")
+                score += 2 if clause else 0
+                if best_score is None or score > best_score:
+                    best, best_score = (a, e), score
+        if best is None:
+            return " ".join(ws[n - max_words:]).strip(_TRIM)
+        return " ".join(ws[best[0]:best[1]]).strip(_TRIM)
 
     for seg in segs:
         if any(k in seg for k in keywords):
             return cut(seg)
-    return cut(segs[0])
+    return cut(segs[-1] if whole else segs[0])
 
 
 class Verdict:

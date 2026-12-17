@@ -128,9 +128,15 @@ def test_validators_v1_to_v8():
 
 
 def test_quote_and_josa_helpers():
-    assert pick_quote("만약 전학 갈 수 없는 학생에게 바뀐 교칙이라면요", []).startswith("갈 수 없는")
+    assert pick_quote("만약 전학 갈 수 없는 학생에게 바뀐 교칙이라면요", []).endswith("교칙이라면요")
     assert pick_quote("실적대로 나누되, 재는 기준을 받는 사람들이 함께 정할 때만 공정하다.", ["실적"]) == "실적대로 나누되"
-    assert fix_josa("'실적'가 '노력한 만큼'를 '학교'이에요 '결과 추적'라고") == "'실적'이 '노력한 만큼'을 '학교'예요 '결과 추적'라고"
+    # 판 인용은 문장 끝 서술어까지, 말 중간(…것이, …아닐)에서 끊지 않는다
+    assert pick_quote("실적대로 나누되, 재는 기준을 받는 사람들이 함께 정할 때만 공정하다.", ["실적"], whole=True).endswith("공정하다")
+    q = pick_quote("많이 한 사람이 많이 받아야 다들 열심히 하니까 실적대로 나누는 것이 공정하다.", ["실적"])
+    assert q.endswith("공정하다") and "실적" in q
+    assert not pick_quote("키루스처럼 나누는 사람이 기준을 정하면 자기에게 이롭게 나눌 수 있어서 그래요", []).endswith("아닐")
+    assert fix_josa("'실적'가 '노력한 만큼'를 '학교'이에요 '결과 추적'라고") == "'실적'이 '노력한 만큼'을 '학교'예요 '결과 추적'이라고"
+    assert fix_josa("남긴 질문 '누가 정하나?'을 이어서") == "남긴 질문 '누가 정하나?'를 이어서"
     assert question_count("누가 재나요? 그리고 왜 그럴까요.") == 2
 
 
@@ -360,3 +366,76 @@ def test_web_flow_and_visibility(client):
     r = c.get("/teacher/arche/design/POL-02")
     assert "사실 확인 필요" in r.text and "3부. AI 전용 자료" in r.text
     assert c.get("/arche/POL-99").status_code == 403
+
+
+# ---------------------------------------------------------------- 검수 뒤 보강
+def test_screen_and_stage_guards():
+    s = sessions()["POL-01"]
+    eng = ArcheEngine(ArcheState(), s, Tutor(None))
+    eng.start()
+    with pytest.raises(StageError):
+        eng.choose_branch("A")                      # 4마당 전에는 갈래를 고를 수 없다
+    eng.save_v0("요즘 집에서 맞고 있어서 공정 같은 건 잘 모르겠어요. 그냥 똑같이 나누면 좋겠어요.")
+    r = eng.run
+    assert r.crisis and r.stage == "m1" and r.turns[-1].role == "system"   # 문답 밖의 글도 위기 신호를 본다
+    with pytest.raises(StageError):
+        eng.save_v0("많이 한 사람이 많이 받아야 다들 열심히 하니까 실적대로 나누는 것이 공정하다.")
+    eng.reopen()
+    assert not r.crisis
+    eng.save_v0("많이 한 사람이 많이 받아야 다들 열심히 하니까 실적대로 나누는 것이 공정하다.")
+    assert r.stage == "m2"
+
+
+def test_story_violence_is_not_crisis_and_double_submit_counts_once():
+    s = sessions()["POL-01"]
+    eng = ArcheEngine(ArcheState(), s, Tutor(None))
+    eng.start()
+    eng.save_v0("많이 한 사람이 많이 받아야 다들 열심히 하니까 실적대로 나누는 것이 공정하다.")
+    rows = {p.label: {"c1": "실적을 잰다", "c2": "지휘관이 나눈다", "dist": "멀다"} for p in s.passages}
+    eng.save_stance(["무엇을 재는가", "누가 나누는가"], rows)
+    eng.finish_m2()
+    eng.say("응칠이 아우를 때려요. 그래도 자기 벼라서 그런 것 같아요")
+    r = eng.run
+    assert not r.crisis
+    n = r.round
+    eng.say("같은 말을 두 번 보냈어요")
+    eng.say("같은 말을 두 번 보냈어요")
+    assert r.round == n + 1
+
+
+def test_josa_after_quote_for_ramyeon():
+    assert fix_josa("'떠날 수 없는 사람'라면 어떤가요?") == "'떠날 수 없는 사람'이라면 어떤가요?"
+
+
+def test_ai_analysis_with_bad_types_falls_back_to_rules():
+    class Bad(FakeProvider):
+        def _complete(self, system, user, **kw):
+            return '{"response_types": "R4", "hold_phrase": ["x"], "safety": []}'
+    s = sessions()["POL-01"]
+    t = Tutor(Bad())
+    t.begin()
+    a = t.analyze("우리 집이 기초수급이라 잘 모르겠어요", sess=s, com=common(), stage="m3")
+    assert isinstance(a.types(), list) and isinstance(a.get("hold_phrase", ""), str)
+    if s.pack.safety_terms and any(w in "우리 집이 기초수급이라" for w in s.pack.safety_terms):
+        assert a.get("safety")
+
+
+def test_web_keeps_typed_text_and_teacher_confirms(client):
+    c = client
+    c.post("/arche/POL-02/start")
+    r = c.post("/arche/POL-02/v0", data={"text": "보기 나름이라고 생각해요"}, follow_redirects=True)
+    assert "30자 이상" in r.text and "보기 나름이라고 생각해요</textarea>" in r.text
+    assert c.get("/arche/POL-02/v0", follow_redirects=False).status_code in (302, 303, 307)
+    page = c.get("/arche/POL-02").text
+    assert "개인 모드" not in page
+    sid = next(iter(c.mem.states))
+    st = ArcheState.model_validate(c.mem.load(sid).arche)
+    st.runs["POL-02"].two_lines = {"did": "초안", "next": "다음", "draft": True, "teacher_confirmed": False}
+    state = c.mem.load(sid)
+    state.arche = st.model_dump(mode="json")
+    c.mem.save(state, is_demo=False, name="")
+    r = c.post(f"/teacher/arche/{sid}/POL-02/confirm", data={"did": "선생님이 다듬은 문장", "next": "다음 회차"},
+               follow_redirects=True)
+    assert r.status_code == 200
+    st = ArcheState.model_validate(c.mem.load(sid).arche)
+    assert st.runs["POL-02"].two_lines["teacher_confirmed"] and st.runs["POL-02"].two_lines["did"] == "선생님이 다듬은 문장"
