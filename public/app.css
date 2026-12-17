@@ -514,3 +514,33 @@ mark.ann.on{background:var(--warning-50)}
 .ach-scale { display: grid; grid-template-columns: minmax(7rem, 12rem) 1fr 3.4rem; gap: .7rem; font-size: .76rem; color: var(--text-muted); }
 .ach-scale .lbls { display: grid; grid-template-columns: repeat(4, 1fr); text-align: center; }
 @media (max-width: 640px) { .ach-row, .ach-scale { grid-template-columns: 6rem 1fr 3rem; } }
+
+/* 아르케 화두 회차 */
+.arche-steps { display: flex; flex-wrap: wrap; gap: .3rem; list-style: none; padding: 0; margin: .6rem 0 0; font-size: .78rem; }
+.arche-steps li { padding: .15rem .55rem; border-radius: 999px; background: rgba(255,255,255,.12); opacity: .7; }
+.arche-steps li.past { opacity: .9; }
+.arche-steps li.on { background: #fff; color: var(--navy-900); opacity: 1; font-weight: 700; }
+.arche-hwadu .q { font-size: 1.12rem; font-weight: 700; line-height: 1.7; }
+.arche-box { max-width: 640px; margin: 1rem auto; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 1.2rem 1.4rem; }
+.arche-p { margin-bottom: 1.1rem; }
+.arche-p .lbl { font-weight: 800; color: var(--navy-900); margin-bottom: .35rem; }
+.arche-p p { line-height: 1.95; margin: 0 0 .6rem; text-indent: .6em; }
+.arche-p.dlg p, .arche-p.lit p.ln { text-indent: 0; margin-bottom: .3rem; }
+.arche-p .spk { margin-right: .35rem; }
+.arche-p p.cut { text-align: center; color: var(--text-muted); }
+.arche-prologue { font-family: var(--font-sans, sans-serif); background: #f5f3ee; border-radius: 8px; padding: .6rem .8rem; margin-bottom: .7rem; font-size: .94rem; line-height: 1.8; }
+.arche-prologue .tag { font-weight: 700; color: var(--text-muted); }
+.arche-credit { max-width: 640px; margin: -.4rem auto 1rem; }
+.gloss { border-bottom: 1px dotted currentColor; cursor: help; }
+.arche-map { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.arche-map th, .arche-map td { border-bottom: 1px solid var(--border); padding: .35rem .4rem; text-align: left; vertical-align: top; }
+.arche-map.edit input, .arche-map.edit select { width: 100%; }
+.arche-sys { background: #fff7e6; border-radius: 8px; padding: .4rem .7rem; }
+.arche-turn { border-left: 3px solid var(--border); padding: .3rem .7rem; margin: .4rem 0; }
+.arche-turn.ai { border-color: var(--navy-900); }
+.arche-turn.student { border-color: #c9a227; }
+.pre { white-space: pre-wrap; }
+.pill { display: inline-block; font-size: .72rem; padding: .05rem .45rem; border-radius: 999px; background: #e8edf5; }
+.pill.warn { background: #fde2e1; color: #9b1c1c; }
+.arche-check { display: inline-flex; align-items: center; gap: .4rem; margin: .2rem 0 .6rem; width: auto; }
+.arche-check input { width: auto; margin: 0; }

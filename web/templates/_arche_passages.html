@@ -1,0 +1,13 @@
+<div class="arche-guide card"><div class="nx-label">읽기 안내</div><p>{{ s.reading_guide }}</p></div>
+<div class="arche-box">
+  {% for p in s.passages %}
+  <section class="arche-p{{ ' lit' if p.is_literature }}{{ ' dlg' if p.dialogue }}" id="p-{{ p.label }}">
+    <div class="lbl">({{ p.label }})</div>
+    {% if p.prologue %}<div class="arche-prologue"><span class="tag">〔앞줄거리〕</span> {{ p.prologue }}</div>{% endif %}
+    {% for para in p.paragraphs %}<p>{{ para|gloss(p.gloss) }}</p>{% endfor %}
+    {% for ln in p.lines %}{% if ln.speaker %}<p class="ln"><b class="spk">{{ ln.speaker }}</b> {{ ln.text|gloss(p.gloss) }}</p>
+    {% else %}<p class="ln cut">{{ ln.text }}</p>{% endif %}{% endfor %}
+  </section>
+  {% endfor %}
+</div>
+<p class="arche-credit small muted">출처: {{ s.credit }}</p>

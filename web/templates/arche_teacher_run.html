@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}{{ sess.id }} 진단 근거 · 엘렝코스{% endblock %}
+{% block content %}
+<div class="nx-hero"><div class="nx-eyebrow">지도 교사 · {{ sess.id }} {{ sess.title }}</div><h2>진행과 진단 근거</h2>
+  <p>지금 {{ STAGE_KO[r.stage] }} · 시작 {{ r.started_at }}{% if r.finished_at %} · 마침 {{ r.finished_at }}{% endif %}</p></div>
+{% for f in r.flags %}<div class="alert {{ 'warn' if f.level == 'MUST' else 'info' }}"><b>{{ f.level }}</b> {{ f.why }}</div>{% endfor %}
+<div class="grid2">
+<div class="card"><div class="nx-label">교사용 진단 (수준은 교사가 확정)</div>
+  <table class="arche-map">{% for d in diag %}<tr><td>{{ d.item }}</td><td>{{ d.evidence }}{% if d.suggest %} · 참고: {{ d.suggest }}{% endif %}</td></tr>{% endfor %}</table></div>
+<div class="card"><div class="nx-label">반례 장부 · 함정</div>
+  <p class="small">함정 {{ r.trap.step }} · 찾은 단계 {{ r.trap.found_at or '—' }} · 되물음 {{ r.trap.probe_used }}</p>
+  {% for x in r.ledger %}<p class="small">{{ '✓ 풀림' if x.resolved else '· 열림' }} [{{ x.stage }}, v{{ x.version }}] {{ x.case }} — "{{ x.phrase }}"</p>{% else %}<p class="small muted">장부 없음</p>{% endfor %}
+  <p class="small">펼치기 {{ r.unfolds }}회 · 수정 {{ r.revisions() }}회 · 이유 없는 수정 시도 {{ r.unreasoned|length }}회</p></div>
+</div>
+<div class="grid2">
+<div class="card"><div class="nx-label">정의 변천 기록</div>
+  {% for v in r.versions %}<p class="small"><b>v{{ v.n }}</b> [{{ v.branch or '갈래 미정' }}] {{ v.text }}{% if v.reason_quote %}<br><span class="muted">이유: {{ v.reason_quote }} · 남긴 것: {{ v.kept }}</span>{% endif %}</p>{% endfor %}
+  {% if r.stance %}<div class="nx-label">입장 지도 (기준: {{ r.criteria|join(' / ') }}{% if r.criteria_from_examples|select|list %} · 예에서 고름{% endif %})</div>
+  {% for lab, row in r.stance.items() %}<p class="small">({{ lab }}) {{ row.c1 }} / {{ row.c2 }} — {{ row.dist }}</p>{% endfor %}{% endif %}</div>
+<div class="card"><div class="nx-label">4·5마당과 에세이</div>
+  <p class="small"><b>스틸맨</b> ({{ r.farthest }}) {{ r.steelman }}</p>
+  {% if defense %}<p class="small"><b>변호 논증</b> {{ defense.skeleton }}<br>숨은 전제: {% for p in defense.premises %}{{ '✓' if loop.index0 in r.defense.premises_found else '·' }} {{ p }} {% endfor %}</p>{% endif %}
+  <p class="small"><b>종합</b> {{ r.synthesis }}<br><b>남은 질문</b> {{ r.remaining }}</p>
+  {% if r.essay %}<details><summary class="small">에세이 ({{ r.essay|length }}자)</summary><p class="small pre">{{ r.essay }}</p></details>
+  <p class="small"><b>AI 확인(두 문장)</b> {{ r.essay_check }}</p>
+  <p class="small"><b>두 줄 진단 초안</b> 이번에 한 것: {{ r.two_lines.did }}<br>다음에 해 볼 것: {{ r.two_lines.next }}</p>{% endif %}</div>
+</div>
+<div class="card"><div class="nx-label">턴 기록 (계획 · 검증)</div>
+  {% for t in r.turns %}<div class="arche-turn {{ t.role }}"><span class="muted small">#{{ t.id }} {{ STAGE_KO[t.stage] }}{% if t.round %} · {{ t.round }}바퀴{% endif %}{% if t.response_types %} · {{ t.response_types|join(',') }}{% endif %}{% if t.student_counter %} · 학생 반례{% endif %}</span>
+    <div>{{ t.text }}</div>
+    {% if t.plan %}<div class="small muted">계획: 인용 "{{ t.plan.quote }}"({{ t.plan.quote_src }}) · 도구 {{ t.plan.tool }} · 사다리 {{ t.plan.ladder }} · {{ t.plan.intent }}{% if t.validation %} · 검증 {{ '통과' if t.validation.passed else '실패' }}{% if t.validation.failed %} {{ t.validation.failed|join(',') }}{% endif %}{% if t.validation.regenerated %} · 다시 만들기 {{ t.validation.regenerated }}회{% endif %}{% if t.validation.basic_used %} · 기본 물음{% endif %}{% endif %}</div>{% endif %}
+  </div>{% endfor %}
+</div>
+{% endblock %}

@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}아르케 화두 회차 · 엘렝코스{% endblock %}
+{% block content %}
+<div class="nx-hero">
+  <div class="nx-eyebrow">아르케 과정 · 화두 회차</div>
+  <h2>정치·사회철학 심층 화두</h2>
+  <p>대표 회차에서 세운 생각을 들고 와, 다섯 글과 문답으로 시험해 봐요. AI는 채점하지 않고, 왜 그렇게 생각하는지 계속 물어요.</p>
+</div>
+{% if not has_rep %}<div class="alert info small">{{ icon('bookmark') }} 대표 회차 기록이 아직 없어서, 1마당은 화두에서 바로 시작해요.</div>{% endif %}
+<div class="grid2">
+{% for row in rows %}
+  <div class="card">
+    <div class="nx-label">심층 화두 {{ row.s.order }} · {{ row.s.area }}</div>
+    <h3>{{ row.s.title }}</h3>
+    <p>{{ row.s.hwadu }}</p>
+    {% if row.run %}<p class="small muted">지금: {{ row.stage }}</p>
+      <a class="btn primary" href="/arche/{{ row.s.id }}#now">{{ '기록 보기' if row.run.stage == 'done' else '이어서 하기' }}</a>
+    {% else %}<a class="btn primary" href="/arche/{{ row.s.id }}">시작하기</a>{% endif %}
+  </div>
+{% endfor %}
+</div>
+{% endblock %}

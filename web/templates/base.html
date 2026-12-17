@@ -26,6 +26,7 @@
     <div class="navsec">기초 다지기 트랙</div>
     <a href="/home" class="{{ 'on' if path in ('/home', '/result', '/review') or path.startswith(('/learn', '/review')) }}"><span>{{ icon('classical-knowledge') }}</span>① 기초 다지기</a>
     <a href="/think" class="{{ 'on' if path.startswith('/think') }}"><span>{{ icon('owl') }}</span>② 아르케 과정</a>
+    <a href="/arche" class="sub {{ 'on' if path.startswith('/arche') }}"><span>{{ icon('philosopher-bust') }}</span>아르케 화두 회차</a>
     <a href="/mvp" class="{{ 'on' if path == '/mvp' or (path.startswith('/mvp/') and path not in ('/mvp/records', '/mvp/join', '/mvp/guide')) }}"><span>{{ icon('greek-temple') }}</span>③ 논술학습 6단계</a>
     <div class="navsec">실전학습 트랙</div>
     <a href="/praxis" class="{{ 'on' if path == '/praxis' }}"><span>{{ icon('laurels') }}</span>대학별 기출·모의 <em class="soon">준비 중</em></a>
@@ -39,6 +40,7 @@
     {% if is_staff %}
     <div class="navsec">지도 교사</div>
     <a href="/teacher/mvp" class="{{ 'on' if path.startswith('/teacher/mvp') }}"><span>{{ icon('discussion') }}</span>6단계 학급 현황</a>
+    <a href="/teacher/arche" class="{{ 'on' if path.startswith('/teacher/arche') }}"><span>{{ icon('owl') }}</span>화두 회차 현황</a>
     <a href="/teacher/accounts" class="{{ 'on' if path.startswith('/teacher/accounts') }}"><span>{{ icon('key') }}</span>계정·학급 관리</a>
     <a href="/teacher/records" class="{{ 'on' if path == '/teacher/records' }}"><span>{{ icon('scroll-quill') }}</span>학습 기록</a>
     {% endif %}

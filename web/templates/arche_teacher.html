@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}화두 회차 현황 · 엘렝코스{% endblock %}
+{% block content %}
+<div class="nx-hero"><div class="nx-eyebrow">지도 교사 · 아르케 화두 회차</div><h2>화두 회차 진행 현황</h2>
+  <p>학생 이름순입니다(서열표 아님). MUST는 바로 확인, LOOK은 살펴볼 곳입니다.</p></div>
+<div class="card"><div class="nx-label">회차 설계 자료 (2부 교사 모드 · 3부 AI 전용 · 낱말 풀이 확인)</div>
+  {% for x in sessions %}<a class="btn" href="/teacher/arche/design/{{ x.id }}">{{ x.id }} {{ x.title }}</a> {% endfor %}</div>
+<div class="card">
+<table class="arche-map"><tr><th>학생</th><th>회차</th><th>지금</th><th>개정</th><th>반례 장부</th><th>함정</th><th>기본 물음</th><th>표시</th><th></th></tr>
+{% for row in rows %}{% set r = row.run %}<tr>
+  <td>{{ row.s.display_name or row.s.id }}</td><td>{{ r.session_id }}</td><td>{{ row.stage }}</td><td>{{ r.revisions() }}</td>
+  <td>{{ r.ledger|length }}줄 (풀림 {{ r.ledger|selectattr('resolved')|list|length }})</td><td>{{ r.trap.step }}</td>
+  <td>{{ row.basic }}/{{ row.ai }}</td>
+  <td>{% for f in r.flags %}<span class="pill {{ 'warn' if f.level == 'MUST' else '' }}">{{ f.level }}</span> {% endfor %}</td>
+  <td><a href="/teacher/arche/{{ row.s.id }}/{{ r.session_id }}">자세히</a></td></tr>
+{% else %}<tr><td colspan="9" class="muted">아직 화두 회차를 시작한 학생이 없어요.</td></tr>{% endfor %}
+</table></div>
+{% endblock %}

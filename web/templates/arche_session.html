@@ -1,0 +1,158 @@
+{% extends "base.html" %}
+{% block title %}{{ s.title }} · 아르케 화두 회차{% endblock %}
+{% block content %}
+<div class="nx-hero">
+  <div class="nx-eyebrow">아르케 화두 회차 · {{ STAGE_KO[stage] }}</div>
+  <h2>{{ s.title }}</h2>
+  <ol class="arche-steps">{% for st in STAGES %}<li class="{{ 'on' if st == stage }}{{ ' past' if STAGES.index(st) < STAGES.index(stage) }}">{{ STAGE_KO[st] }}</li>{% endfor %}</ol>
+</div>
+{% if error %}<div class="alert warn" id="now">{{ error }}</div>{% endif %}
+
+{% if stage == 'rules' %}
+<div class="card"><div class="nx-label">규칙 안내</div><p>{{ s.rules_text }}</p>
+  <form method="post" action="/arche/{{ s.id }}/start"><button class="btn primary">회차 시작하기</button></form></div>
+{% else %}
+
+{% if inherited.synthesis %}
+<details class="card arche-inherit"><summary>{{ icon('bookmark') }} 대표 회차 기록 (읽기 전용)</summary>
+  <p><b>잠정적 종합</b> {{ inherited.synthesis }}</p>
+  {% if inherited.remaining %}<p><b>남은 질문</b> {{ inherited.remaining }}</p>{% endif %}
+  {% if inherited.strongest_counter %}<p><b>가장 강했던 반례</b> {{ inherited.strongest_counter }}</p>{% endif %}
+</details>{% endif %}
+
+<div class="card arche-hwadu"><div class="nx-label">화두</div><p class="q">{{ s.hwadu }}</p></div>
+
+{% if r and r.versions %}
+<details class="card small" {{ 'open' if stage in ('m3','m4','m5') }}><summary>내 생각의 변천 (v0~v{{ r.versions[-1].n }})</summary>
+  {% for v in r.versions %}<p><b>v{{ v.n }}</b> {{ v.text }}{% if v.reason_quote %}<br><span class="muted">바꾼 이유: {{ v.reason_quote }} · 남긴 것: {{ v.kept }}</span>{% endif %}</p>{% endfor %}
+</details>{% endif %}
+
+{% if show_passages %}{% include "_arche_passages.html" %}{% endif %}
+
+{% if r and r.stance %}
+<details class="card small"{{ ' open' if stage == 'm2' }}><summary>나의 입장 지도</summary>
+  <table class="arche-map"><tr><th>제시문</th><th>{{ r.criteria[0] }}</th><th>{{ r.criteria[1] }}</th><th>내 v0와</th></tr>
+  {% for lab, row in r.stance.items() %}<tr><td>({{ lab }})</td><td>{{ row.c1 }}</td><td>{{ row.c2 }}</td><td>{{ row.dist }}</td></tr>{% endfor %}</table>
+  {% if r.unknown_reason %}<p class="muted">'모르겠다'의 이유: {{ r.unknown_reason }}</p>{% endif %}
+</details>{% endif %}
+
+{# ---------------- 문답 #}
+<div class="nx-chatbox"><div class="nx-chat">
+  {% set ns = namespace(st='') %}
+  {% for t in r.turns %}
+    {% if t.stage != ns.st %}{% set ns.st = t.stage %}<div class="nx-row sys"><div class="muted small">— {{ STAGE_KO[t.stage] }} —</div></div>{% endif %}
+    {% if t.role == 'student' %}<div class="nx-row me"><div class="nx-msg me"><div>{{ t.text }}</div></div><div class="av me-av">{{ ((user.name if user else '') or '나')[:1] }}</div></div>
+    {% elif t.role == 'ai' %}<div class="nx-row tutor"{{ ' id=now' if loop.last and not error }}><img class="av tutor-av" src="/tutor.svg" alt="튜터" width="44" height="44"><div class="nx-msg tutor"><div>{{ t.text }}</div></div></div>
+    {% else %}<div class="nx-row sys"{{ ' id=now' if loop.last and not error }}><div class="small arche-sys">{{ t.text }}</div></div>{% endif %}
+  {% endfor %}
+</div></div>
+
+{% if r.crisis %}
+<div class="alert warn">문답을 멈췄어요. 담당 선생님께 알림이 갔어요.</div>
+{% else %}
+
+{% if stage in ('m1','m2','m3','m4','m5') %}
+<form class="card composer" method="post" action="/arche/{{ s.id }}/say">
+  <label class="field"><span>내 말</span><textarea name="text" rows="3" required placeholder="떠오르는 대로, 내 말로 써 주세요."></textarea></label>
+  {% if stage in ('m3','m4') %}<label class="arche-check small"><input type="checkbox" name="counter" value="1"><span>이건 내가 직접 만든 반례예요</span></label>{% endif %}
+  <button class="btn primary grow"><span class="when-idle">➤ 보내기</span><span class="when-busy">생각하는 중…</span></button>
+</form>{% endif %}
+
+{% if stage == 'm1' %}
+<form class="card" method="post" action="/arche/{{ s.id }}/v0">
+  <div class="nx-label">v0 저장 — 나의 첫 생각</div>
+  <p class="small muted">기준과 그 기준의 근거가 들어가게, 한두 문장({{ cfg.v0_min_chars }}자 이상)으로 직접 써 주세요. AI가 대신 묶어 주지 않아요.</p>
+  <textarea name="text" rows="3" required></textarea>
+  <button class="btn primary">v0 저장하고 제시문 열기</button>
+</form>{% endif %}
+
+{% if stage == 'm2' %}
+<form class="card" method="post" action="/arche/{{ s.id }}/stance">
+  <div class="nx-label">2마당 입장 지도 — 다섯 글을 견줄 기준을 내가 정해요</div>
+  <p class="small muted">기준은 하나에 {{ cfg.criterion_max_chars }}자 이내. 정하기 어렵다면 오른쪽 예에서 고르세요.</p>
+  {% for i in [1, 2] %}<div class="row-gap">
+    <label class="field grow"><span>내 기준 {{ i }}</span><input name="crit{{ i }}" maxlength="{{ cfg.criterion_max_chars }}" value="{{ r.criteria[i-1] if r.criteria|length >= i }}"></label>
+    <label class="field"><span>예에서 고르기</span><select name="pick{{ i }}"><option value="">—</option>{% for x in s.criteria_examples %}<option>{{ x }}</option>{% endfor %}</select></label>
+  </div>{% endfor %}
+  <table class="arche-map edit"><tr><th>제시문</th><th>기준 1로 본 글</th><th>기준 2로 본 글</th><th>내 v0와</th></tr>
+  {% for p in s.passages %}{% set row = r.stance.get(p.label) %}<tr><td>({{ p.label }})</td>
+    <td><input name="c1_{{ p.label }}" value="{{ row.c1 if row }}" required></td>
+    <td><input name="c2_{{ p.label }}" value="{{ row.c2 if row }}" required></td>
+    <td><select name="d_{{ p.label }}" required><option value="">—</option>{% for d in DISTANCES %}<option {{ 'selected' if row and row.dist == d }}>{{ d }}</option>{% endfor %}</select></td></tr>{% endfor %}</table>
+  <label class="field"><span>'모르겠다'가 둘 이상이면 하나를 골라 이유를 한 줄</span><input name="unknown_reason" value="{{ r.unknown_reason }}"></label>
+  <button class="btn primary">입장 지도 저장</button>
+</form>
+{% if r.stance %}<form method="post" action="/arche/{{ s.id }}/m2done" class="card row-between"><span class="small">입장 지도를 저장했어요. 쉬어 가기 좋은 곳이에요 — 다음에 이어서 해도 돼요.</span><button class="btn primary">2마당 마치기 →</button></form>{% endif %}
+{% endif %}
+
+{% if stage in ('m3','m4') %}
+<form class="card" method="post" action="/arche/{{ s.id }}/revise">
+  <div class="nx-label">내 생각 고쳐 쓰기 (새 판 v{{ r.versions|length }})</div>
+  <p class="small muted">바꾼 이유와 예전 판에서 남긴 것을 함께 써야 새 판으로 저장돼요.</p>
+  <label class="field"><span>고친 생각</span><textarea name="text" rows="2" required></textarea></label>
+  <label class="field"><span>바꾼 이유 (내 말로)</span><input name="reason"></label>
+  <label class="field"><span>예전 판에서 남긴 것</span><input name="kept"></label>
+  <button class="btn">새 판 저장</button>
+</form>{% endif %}
+
+{% if stage == 'm3' %}
+<div class="card row-between small">
+  <span>3마당을 마치려면: 문답 {{ m3.have.rounds }}/{{ m3.need.rounds }}바퀴 · 내가 만든 반례 {{ m3.have.counters }}/{{ m3.need.counters }}개 · 고쳐 쓰기 {{ m3.have.revisions }}/{{ m3.need.revisions }}회</span>
+  {% if m3.done %}<form method="post" action="/arche/{{ s.id }}/m4"><button class="btn primary">4마당으로 →</button></form>{% endif %}
+</div>{% endif %}
+
+{% if stage == 'm4' %}
+{% if not r.defense.shown and not need_branch %}
+<form class="card" method="post" action="/arche/{{ s.id }}/steelman">
+  <div class="nx-label">역할 바꾸기 — 가장 먼 글의 편에서 내 생각을 가장 강하게 반박하기</div>
+  <label class="field"><span>가장 먼 글</span><select name="farthest">{% for lab in far %}<option value="{{ lab }}" {{ 'selected' if r.farthest == lab }}>({{ lab }})</option>{% endfor %}</select></label>
+  <label class="field"><span>그 글의 편에서 쓴 반박</span><textarea name="text" rows="4" required>{{ r.steelman }}</textarea></label>
+  <button class="btn primary">반박 저장</button>
+</form>{% endif %}
+{% if need_branch %}
+<form class="card" method="post" action="/arche/{{ s.id }}/branch">
+  <div class="nx-label">지금 내 생각과 가장 가까운 것을 하나 골라 주세요</div>
+  {% for k, name in branches.items() %}<label class="row-gap"><input type="radio" name="branch" value="{{ k }}" required> {{ name }}</label>{% endfor %}
+  <button class="btn primary">고르기</button>
+</form>{% endif %}
+{% if m4_done %}<form method="post" action="/arche/{{ s.id }}/m5" class="card row-between"><span class="small">반박과 논증 점검을 마쳤어요.</span><button class="btn primary">5마당으로 →</button></form>{% endif %}
+{% endif %}
+
+{% if stage == 'm5' %}
+<form class="card" method="post" action="/arche/{{ s.id }}/synthesis">
+  <div class="nx-label">잠정적 종합과 남은 질문 (저장하면 잠겨요)</div>
+  <label class="field"><span>잠정적 종합</span><textarea name="synthesis" rows="3" required>{{ r.synthesis }}</textarea></label>
+  <label class="field"><span>남은 질문</span><input name="remaining" value="{{ r.remaining }}" required></label>
+  <button class="btn primary">종합 저장</button>
+</form>{% endif %}
+
+{% if stage == 'essay' %}
+<form class="card" method="post" action="/arche/{{ s.id }}/essay">
+  <div class="nx-label">사유 에세이 (800자 안팎)</div>
+  <p>{{ s.essay_prompt }}</p>
+  {% if r.synthesis %}<p class="small muted">나의 종합: {{ r.synthesis }} · 남은 질문: {{ r.remaining }}</p>{% endif %}
+  <textarea name="text" rows="14" required oninput="this.form.querySelector('.cnt').textContent=this.value.length">{{ r.essay }}</textarea>
+  <p class="small muted"><span class="cnt">{{ r.essay|length }}</span>자 · 권장 {{ cfg.essay_min }}~{{ cfg.essay_max }}자 · 제출하면 잠겨요</p>
+  {% if essay_confirm %}<input type="hidden" name="confirm" value="1"><button class="btn primary">이대로 제출</button>
+  {% else %}<button class="btn primary">에세이 제출</button>{% endif %}
+</form>{% endif %}
+
+{% if stage == 'done' %}
+<div class="card" id="done"><div class="nx-label">회차 마침</div>
+  <p><b>에세이 확인</b> {{ r.essay_check }}</p>
+  <p class="small muted">두 줄 진단은 선생님이 확인한 뒤 도착해요(개인 학습은 '잠정'으로 표시).</p>
+</div>
+<div class="grid2">
+  <div class="card"><div class="nx-label">나의 개념 카드 · {{ card.slot }}</div>
+    <p><b>v0</b> {{ card.v0 }}</p><p><b>잠정적 종합</b> {{ card.synthesis }}</p><p><b>남은 질문</b> {{ card.remaining }}</p>
+    {% if card.strongest_counter %}<p><b>가장 강했던 반례</b> {{ card.strongest_counter }}</p>{% endif %}</div>
+  <div class="card"><div class="nx-label">다음 회차</div>
+    <p>당신이 남긴 질문, "{{ r.remaining }}"을 이어 갈 화두예요. 다른 화두를 고를 수도 있고, 여기서 멈춰도 괜찮습니다.</p>
+    <ol>{% for x in recs %}<li>{% if x.session %}<a href="/arche/{{ x.session }}">{{ x.title }}</a>{% else %}{{ x.title }} <span class="muted small">(준비 중)</span>{% endif %}</li>{% endfor %}</ol>
+    <p class="small muted">{{ variation }}</p></div>
+</div>
+<details class="card small"><summary>내 에세이</summary><p class="pre">{{ r.essay }}</p></details>
+{% endif %}
+{% endif %}{# crisis #}
+{% endif %}{# rules #}
+{% endblock %}
