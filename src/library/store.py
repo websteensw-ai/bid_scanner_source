@@ -51,6 +51,7 @@ class MemoryLibrary(Library):
         self.terms: dict[str, Term] = {}
         self.audits: list[dict] = []
         self._links: dict[str, dict[str, str]] = {}
+        self._gcache: dict[tuple[str, int], str] = {}
 
     def set_link(self, session_id, label, source_id):
         d = self._links.setdefault(session_id, {})
@@ -65,6 +66,7 @@ class MemoryLibrary(Library):
     def put_source(self, src, paragraphs=None):
         if paragraphs is not None:
             self.pars[src.id] = list(paragraphs)
+            self._gcache = {k: v for k, v in self._gcache.items() if k[0] != src.id}
             src.paragraphs, src.chars = len(paragraphs), sum(len(p.text) for p in paragraphs)
         self.sources[src.id] = src
 
@@ -77,6 +79,7 @@ class MemoryLibrary(Library):
     def delete_source(self, sid):
         self.sources.pop(sid, None)
         self.pars.pop(sid, None)
+        self._gcache = {k: v for k, v in self._gcache.items() if k[0] != sid}
 
     def paragraphs(self, sid, a=None, b=None):
         return [p for p in self.pars.get(sid, []) if (a is None or p.seq >= a) and (b is None or p.seq <= b)]
@@ -86,18 +89,26 @@ class MemoryLibrary(Library):
             if p.seq == seq:
                 p.draft, p.final = draft, final
 
-    def _hit(self, word: str, p: Paragraph) -> bool:
-        g = word_query(word).split(" <-> ")
-        joined = " ".join(bigrams(p.text))
-        return bool(g and g[0]) and " ".join(g) in joined
+    def _grams(self, p: Paragraph) -> str:
+        key = (p.source_id, p.seq)
+        if key not in self._gcache:
+            self._gcache[key] = " " + " ".join(bigrams(p.text)) + " "
+        return self._gcache[key]
+
+    def _hit(self, word: str, p: Paragraph) -> int:
+        q = word_query(word)
+        return self._grams(p).count(" " + q.replace(" <-> ", " ") + " ") if q else 0
 
     def search(self, words, limit=300):
-        out = []
+        """SQL 판과 같게: 맞은 낱말 수·횟수로 먼저 줄 세운 뒤 자른다(원천 ID·문단 순으로 동점 정리)."""
+        scored = []
         for sid in sorted(self.pars):
             for p in self.pars[sid]:
-                if any(self._hit(w, p) for w in words):
-                    out.append(p)
-        return out[:limit]
+                hits = [self._hit(w, p) for w in words]
+                if any(hits):
+                    scored.append((-sum(1 for h in hits if h), -sum(hits), sid, p.seq, p))
+        scored.sort(key=lambda x: x[:4])
+        return [x[4] for x in scored[:limit]]
 
     def df(self, words):
         allp = [p for ps in self.pars.values() for p in ps]

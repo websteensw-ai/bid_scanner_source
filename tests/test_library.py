@@ -234,3 +234,23 @@ def test_student_pages_do_not_import_library():
     sess = session("POL-01")
     view = sess.passages[0].student_view() if hasattr(sess.passages[0], "student_view") else {}
     assert "spec" not in view
+
+
+def test_clean_blog_keeps_body_drops_noise():
+    from src.library.text import clean_blog
+    raw = ("classic 14 장 보댕의 국가론/박경귀의 행복한 고전읽기\n프로파일\n 박경귀 ・ 2012. 1. 24. 12:08\nURL 복사  통계\n"
+           "본문 기타 기능\n국가론\n저자\n장 보댕\n출판\n책세상\n\ufeff\n\u200b\n프랑스의 장 보댕\n"
+           "정치사상에 관한 고전 읽기의 가장 큰 고충중의 하나는 당대의 정치사회상을 파악하는 일이다.\n")
+    body, meta = clean_blog(raw)
+    assert body == "정치사상에 관한 고전 읽기의 가장 큰 고충중의 하나는 당대의 정치사회상을 파악하는 일이다."
+    assert meta["posted"] == "2012-01-24" and "장 보댕" in meta["book"] and "보댕" in meta["heading"]
+
+
+def test_memory_search_ranks_before_limit():
+    """앞 ID 원천이 결과를 다 차지하지 않는다(맞은 낱말 수로 먼저 줄 세움)."""
+    lib = MemoryLibrary()
+    for i in range(5):
+        lib.put_source(Source(id=f"A-{i}", title="a"), _pars(f"A-{i}", "정의에 관한 짧은 이야기."))
+    lib.put_source(Source(id="Z", title="z"), _pars("Z", "정의와 공정과 분배를 함께 다룬 글이다."))
+    got = lib.search(["정의", "공정", "분배"], limit=2)
+    assert got[0].source_id == "Z"

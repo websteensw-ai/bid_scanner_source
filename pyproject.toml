@@ -17,6 +17,7 @@ dependencies = [
     "python-dotenv>=1.0",
     "pyyaml>=6.0",
     "tenacity>=9.0",
+    "olefile>=0.47",
 ]
 
 [tool.pytest.ini_options]

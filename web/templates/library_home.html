@@ -3,7 +3,7 @@
 {% block content %}
 {% set heading = '원천 서고' %}{% set tab = 'home' %}{% include "_library_nav.html" %}
 <div class="card"><div class="nx-label">원천 올리기 (FR-1·2)</div>
-  <p class="small muted">{{ SUPPORTED|join(' · ') }} 파일을 여러 개 한꺼번에 올릴 수 있어요(한 파일 = 원천 한 편, 4MB 이하). 한글(.hwp)·PDF는 한글·워드에서 .hwpx·.docx 로 저장해 올려 주세요.
+  <p class="small muted">{{ SUPPORTED|join(' · ') }} 파일을 여러 개 한꺼번에 올릴 수 있어요(한 파일 = 원천 한 편, 4MB 이하). PDF는 한글·워드에서 .hwpx·.docx 로 저장해 올려 주세요.
   빈 줄(또는 줄바꿈)마다 문단으로 나누고, 문단 첫머리를 앵커로 색인해요. 아래 정보는 이번에 올리는 파일 모두에 붙어요.</p>
   <form method="post" action="/designer/library/upload" enctype="multipart/form-data">
     <label class="field"><span>파일</span><input type="file" name="files" multiple accept="{{ SUPPORTED|join(',') }}"></label>
