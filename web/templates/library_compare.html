@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}원문 대조 · 출제 도구{% endblock %}
+{% block content %}
+{% set heading = '원문 대조 — ' ~ sess.id ~ ' (' ~ p.label ~ ') ↔ ' ~ src.id %}{% set tab = 'check' %}{% include "_library_nav.html" %}
+<div class="card small"><p><b>{{ src.title }}</b> · {{ src.author }} {{ src.book }} · 출처 표기 유형 {{ p.credit_type or src.credit_type }}
+  {% if c.seq_from >= 0 %} · 원천 문단 {{ c.seq_from }}~{{ c.seq_to }}{% else %} · 원천에서 위치를 찾지 못했어요{% endif %}</p>
+  <p class="muted">초록 = 원문과 똑같음 · 파랑 = 괄호 보충(원문에 없음) · 빨강 = 다름. <s>지운 글</s>은 원천에만, <u>밑줄</u>은 제시문에만 있는 글자예요.
+  생략 표시((…), (중략)) 없이 원문이 빠진 곳은 '빠진 원문'으로 보여요.</p></div>
+<div class="card"><div class="nx-label">제시문 문장별 대조</div>
+{% for u in c.units %}
+  {% if u.gap %}<div class="alert warn small">빠진 원문(생략 표시 없음): {{ u.gap[:300] }}{{ '…' if u.gap|length > 300 }}</div>{% endif %}
+  <div class="lib-unit lib-{{ u.status }}">
+    {% if u.status == 'exact' %}<span class="pill ok">일치</span>{% elif u.status == 'supplement' %}<span class="pill">보충 {{ u.supplements|join(' ') }}</span>{% else %}<span class="pill bad">다름 {{ (u.ratio * 100)|round|int }}%</span>{% endif %}
+    {% if u.omit_before %}<span class="pill">앞 생략 표시</span>{% endif %}{% if u.order_issue %}<span class="pill warn">순서가 원천과 달라요</span>{% endif %}
+    {% if u.status == 'mismatch' and u.diff %}<p class="small">{% for s in u.diff %}{% if s.kind == 'eq' %}{{ s.text }}{% elif s.kind == 'del' %}<s class="lib-del">{{ s.text }}</s>{% else %}<u class="lib-ins">{{ s.text }}</u>{% endif %}{% endfor %}</p>
+    {% else %}<p class="small">{{ u.text }}</p>{% endif %}
+  </div>
+{% endfor %}</div>
+{% if pairs %}<div class="card"><div class="nx-label">원문 · 번역 (행·절 번호)</div>
+  <table class="arche-map lib-table"><tr><th>행·절</th><th>원문</th><th>확정 번역</th><th>초안</th></tr>
+  {% for r in pairs %}<tr><td class="small">{{ r.ref }}</td><td class="small lib-orig">{{ r.orig }}</td><td class="small">{{ r.final }}</td><td class="small muted">{{ r.draft }}</td></tr>{% endfor %}</table></div>
+{% else %}<details class="card small"><summary>원천 앞뒤 문단</summary>{% for x in ctx %}<p><b>{{ x.seq }}</b> {{ x.text }}</p>{% endfor %}</details>{% endif %}
+<p><a class="btn" href="/designer/library/check?session_id={{ sess.id }}">점검 결과로</a></p>
+{% endblock %}

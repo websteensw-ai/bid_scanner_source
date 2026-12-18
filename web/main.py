@@ -589,6 +589,7 @@ from web import accounts as _accounts  # noqa: E402  (헬퍼 정의 뒤에 불�
 from web import arche as _arche  # noqa: E402
 from web import email_auth as _email_auth  # noqa: E402
 from web import landing as _landing  # noqa: E402
+from web import library as _library  # noqa: E402
 from web import mvp as _mvp  # noqa: E402
 from web import think as _think  # noqa: E402
 
@@ -596,6 +597,7 @@ app.include_router(_landing.router)
 app.include_router(_mvp.router)
 app.include_router(_think.router)
 app.include_router(_arche.router)
+app.include_router(_library.router)
 app.include_router(_accounts.router)
 app.include_router(_email_auth.router)
 

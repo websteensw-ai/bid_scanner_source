@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}작업 기록 · 출제 도구{% endblock %}
+{% block content %}
+{% set heading = '작업 기록 (NF-7)' %}{% set tab = 'audit' %}{% include "_library_nav.html" %}
+<div class="card"><p class="small muted">원천 등록·수정·삭제, 번역 수정, 후보 검색(주문서 전체), 점검, 연결·사용 이력을 누가 언제 했는지 남겨요. 최근 300건.</p>
+<table class="arche-map lib-table"><tr><th>때</th><th>누가</th><th>무엇을</th><th>대상</th><th>내용</th></tr>
+{% for r in rows %}<tr><td class="small">{{ (r.at or '')[:19]|replace('T', ' ') }}</td><td class="small">{{ r.who }}</td><td>{{ r.action }}</td><td class="small">{{ r.target }}</td>
+  <td class="small"><details><summary>보기</summary><pre class="pre small">{{ r.detail|tojson(indent=1) }}</pre></details></td></tr>
+{% else %}<tr><td colspan="5" class="muted">아직 기록이 없어요.</td></tr>{% endfor %}</table></div>
+{% endblock %}

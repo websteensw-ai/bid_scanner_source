@@ -1,0 +1,9 @@
+<div class="nx-hero"><div class="nx-eyebrow">교육설계자 · 출제 도구 1단계</div><h2>{{ heading }}</h2>
+  <p class="small">원천 서고 · 후보 검색 · 준칙 점검 · 원문 대조. 여기의 어떤 자료도 학생 화면으로 나가지 않아요.</p>
+  <div class="row-gap lib-tabs">
+    <a class="btn{{ ' primary' if tab == 'home' }}" href="/designer/library">원천 서고</a>
+    <a class="btn{{ ' primary' if tab == 'search' }}" href="/designer/library/search">후보 검색</a>
+    <a class="btn{{ ' primary' if tab == 'check' }}" href="/designer/library/check">준칙 점검 · 원문 대조</a>
+    <a class="btn{{ ' primary' if tab == 'audit' }}" href="/designer/library/audit">작업 기록</a>
+  </div></div>
+{% if msg %}<div class="alert info">{{ msg }}</div>{% endif %}

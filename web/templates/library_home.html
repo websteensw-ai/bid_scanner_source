@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}원천 서고 · 출제 도구{% endblock %}
+{% block content %}
+{% set heading = '원천 서고' %}{% set tab = 'home' %}{% include "_library_nav.html" %}
+<div class="card"><div class="nx-label">원천 올리기 (FR-1·2)</div>
+  <p class="small muted">{{ SUPPORTED|join(' · ') }} 파일을 여러 개 한꺼번에 올릴 수 있어요(한 파일 = 원천 한 편, 4MB 이하). 한글(.hwp)·PDF는 한글·워드에서 .hwpx·.docx 로 저장해 올려 주세요.
+  빈 줄(또는 줄바꿈)마다 문단으로 나누고, 문단 첫머리를 앵커로 색인해요. 아래 정보는 이번에 올리는 파일 모두에 붙어요.</p>
+  <form method="post" action="/designer/library/upload" enctype="multipart/form-data">
+    <label class="field"><span>파일</span><input type="file" name="files" multiple accept="{{ SUPPORTED|join(',') }}"></label>
+    <label class="field"><span>또는 글 붙여 넣기</span><textarea name="text" rows="4" placeholder="원천 글 전체를 붙여 넣어도 돼요"></textarea></label>
+    <label class="field"><span>원천 ID(비우면 자동, 한 편만 올릴 때)</span><input name="sid" placeholder="예: W-16"></label>
+    {% set src = None %}{% include "_library_meta.html" %}
+    <button class="btn primary">서고에 올리기</button>
+  </form></div>
+
+<div class="card"><div class="row-between"><div class="nx-label">서고 목록 ({{ sources|length }}편)</div>
+  <form method="get" class="row-gap"><input name="q" value="{{ q }}" placeholder="제목·저자·수록서·ID"><button class="btn">찾기</button></form></div>
+  {% if sources %}
+  <table class="arche-map lib-table"><tr><th>ID</th><th>제목</th><th>저자 · 수록서</th><th>유형</th><th>문단·글자</th><th>상태</th></tr>
+  {% for s in sources %}{% set ok = s.approvable() %}<tr>
+    <td><a href="/designer/library/source/{{ s.id }}">{{ s.id }}</a></td><td>{{ s.title }}</td><td class="small">{{ s.author }} · {{ s.book }}</td>
+    <td class="small">{{ KINDS.get(s.kind, s.kind) }} · 표기 {{ s.credit_type }}{% if s.lang != 'ko' %} · {{ s.lang }}{% endif %}</td>
+    <td class="small">{{ s.paragraphs }} · {{ '{:,}'.format(s.chars) }}</td>
+    <td class="small">{% if ok[0] %}<span class="pill ok">승인 가능</span>{% else %}<span class="pill warn">{{ ok[1] }}</span>{% endif %}
+      {% if s.controversy.kind %}<span class="pill warn">논란: {{ s.controversy.kind }}</span>{% endif %}</td></tr>{% endfor %}</table>
+  {% else %}<p class="muted">아직 올린 원천이 없어요. 박사님의 저서·원고 파일을 올리면 후보 검색과 원문 대조를 쓸 수 있어요.</p>{% endif %}
+</div>
+{% if usage %}<details class="card small"><summary>사용 이력 ({{ usage|length }}건)</summary>
+  {% for u in usage %}<p>{{ u.session_id }} ({{ u.label }}) ← {{ u.source_id }} 문단 {{ u.seq_from }}~{{ u.seq_to }} · 영역 {{ u.area }}</p>{% endfor %}</details>{% endif %}
+{% endblock %}

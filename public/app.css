@@ -544,3 +544,22 @@ mark.ann.on{background:var(--warning-50)}
 .pill.warn { background: #fde2e1; color: #9b1c1c; }
 .arche-check { display: inline-flex; align-items: center; gap: .4rem; margin: .2rem 0 .6rem; width: auto; }
 .arche-check input { width: auto; margin: 0; }
+
+/* 출제 도구(교육설계자) */
+.pill.ok { background: var(--success-50); color: #0B6B50; }
+.pill.bad { background: #9b1c1c; color: #fff; }
+.lib-tabs { margin-top: .6rem; flex-wrap: wrap; }
+.lib-table { width: 100%; border-collapse: collapse; }
+.lib-table td, .lib-table th { vertical-align: top; padding: .3rem .4rem; border-bottom: 1px solid #e8edf5; text-align: left; }
+.lib-table textarea { width: 100%; min-width: 12rem; }
+.lib-orig { font-family: "Noto Serif", serif; }
+.lib-cand { border-top: 1px solid #e8edf5; padding: .5rem 0; }
+.lib-cand mark { background: #fff3b0; }
+.lib-unit { border-left: 4px solid #e8edf5; padding: .2rem .6rem; margin: .35rem 0; }
+.lib-unit.lib-exact { border-color: #1a9c6f; }
+.lib-unit.lib-supplement { border-color: #2f6fd6; }
+.lib-unit.lib-mismatch { border-color: #c62828; background: #fff6f6; }
+.lib-del { color: #c62828; }
+.lib-ins { color: #2f6fd6; text-decoration-thickness: 2px; }
+.lib-set { border: 1px solid #e8edf5; border-radius: 8px; padding: .6rem; margin: .6rem 0; }
+.lib-fail td { background: #fff6f6; }

@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}준칙 점검 · 출제 도구{% endblock %}
+{% block content %}
+{% set heading = '준칙 자동 점검 (FR-6) · 원문 대조 (FR-7)' %}{% set tab = 'check' %}{% include "_library_nav.html" %}
+<div class="card small"><div class="nx-label">점검할 회차</div>
+  {% for s in sessions %}<a class="btn{{ ' primary' if sess and sess.id == s.id }}" href="/designer/library/check?session_id={{ s.id }}">{{ s.id }} {{ s.title }}</a> {% endfor %}
+  <a class="btn{{ ' primary' if not sess }}" href="/designer/library/check">설계 중인 새 세트 붙여 넣기</a>
+  <p class="muted">점검은 판정을 돕는 자료예요. 통과·실패는 결정 7 준칙의 숫자 기준, '확인 필요'는 박사님이 보고 정할 항목이에요. 글자 수는 공백·줄바꿈 포함.</p></div>
+
+{% if rep %}
+<div class="card"><div class="row-between"><div class="nx-label">점검 결과 — {{ cs.session_id }}</div>
+  <span><span class="pill ok">통과 {{ rep.count('pass') }}</span> <span class="pill warn">확인 필요 {{ rep.count('review') }}</span> <span class="pill bad">실패 {{ rep.count('fail') }}</span></span></div>
+  <table class="arche-map lib-table"><tr><th>판정</th><th>항목</th><th>제시문</th><th>내용</th></tr>
+  {% for it in rep.items %}<tr class="lib-{{ it.status }}"><td>{% if it.status == 'pass' %}<span class="pill ok">통과</span>{% elif it.status == 'fail' %}<span class="pill bad">실패</span>{% else %}<span class="pill warn">확인 필요</span>{% endif %}</td>
+    <td class="small">{{ it.code }} {{ it.title }}</td><td>{{ '(' ~ it.label ~ ')' if it.label }}</td><td class="small">{{ it.detail }}</td></tr>{% endfor %}</table>
+</div>
+{% endif %}
+
+{% if sess %}
+<form class="card" method="post" action="/designer/library/check/link"><input type="hidden" name="session_id" value="{{ sess.id }}">
+  <div class="nx-label">제시문 ↔ 원천 연결 (원문 대조용)</div>
+  <p class="small muted">설계서의 원천 ID가 서고 ID와 같으면 자동으로 이어져요. 다르면 여기서 골라 주세요.</p>
+  <table class="arche-map"><tr><th>제시문</th><th>설계서 출처</th><th>서고 원천</th><th>대조</th></tr>
+  {% for p in cs.passages %}{% set sp = sess.passages[loop.index0].spec if sess.passages|length > loop.index0 else None %}<tr>
+    <td>({{ p.label }})</td><td class="small">{{ sp.source_anchor if sp }}{% if sp and sp.source_id %} · {{ sp.source_id }}{% endif %}</td>
+    <td><select name="src_{{ p.label }}"><option value="">— 연결 안 함 —</option>{% for s in sources %}<option value="{{ s.id }}" {{ 'selected' if s.id == p.source_id }}>{{ s.id }} {{ s.title[:30] }}</option>{% endfor %}</select></td>
+    <td>{% if p.source_id %}<a class="btn small" href="/designer/library/compare?session_id={{ sess.id }}&label={{ p.label }}">원문 대조 보기</a>{% endif %}</td></tr>{% endfor %}</table>
+  <button class="btn primary">연결 저장</button></form>
+<form method="post" action="/designer/library/check/usage" class="card small"><input type="hidden" name="session_id" value="{{ sess.id }}">
+  <p>원문 대조로 위치가 확인된 대목을 <b>사용 이력</b>에 남기면, 같은 영역 후보 검색에서 '사용됨'으로 표시돼요.</p><button class="btn">사용 이력 남기기</button></form>
+{% else %}
+<form class="card" method="post" action="/designer/library/check"><div class="nx-label">설계 중인 세트 붙여 넣기</div>
+  <div class="grid2"><label class="field"><span>회차 ID</span><input name="session_id" value="{{ cs.session_id if posted }}" placeholder="예: POL-03"></label>
+    <label class="field"><span>영역</span><input name="area" value="{{ cs.area }}"></label></div>
+  <label class="field"><span>화두</span><input name="hwadu" value="{{ cs.student_texts.get('화두', '') }}"></label>
+  {% for p in cs.passages %}<fieldset class="lib-set"><legend>제시문 ({{ p.label }})</legend>
+    <label class="field"><span>본문(단락은 빈 줄로)</span><textarea name="t_{{ p.label }}" rows="5">{{ p.text }}</textarea></label>
+    <div class="grid2">
+      <label class="field"><span>출처 표기 유형</span><select name="ct_{{ p.label }}"><option value="0">—</option>{% for k, v in CREDIT.items() %}<option value="{{ k }}" {{ 'selected' if p.credit_type == k }}>{{ v }}</option>{% endfor %}</select></label>
+      <label class="field"><span>시대·지역</span><input name="er_{{ p.label }}" value="{{ p.era_region }}" placeholder="예: 고대 그리스"></label>
+      <label class="field"><span>서고 원천 ID(원문 대조)</span><input name="src_{{ p.label }}" value="{{ p.source_id }}" list="lib-srcs"></label>
+      <label class="field"><span>충돌 상대(예: 나,라)</span><input name="cw_{{ p.label }}" value="{{ p.conflict_with|join(',') }}"></label>
+    </div>
+    <label class="arche-check small"><input type="checkbox" name="lit_{{ p.label }}" value="1" {{ 'checked' if p.is_literature }}><span>문학 제시문</span></label>
+    <label class="arche-check small"><input type="radio" name="trap" value="{{ p.label }}" {{ 'checked' if p.trap }}><span>함정 제시문</span></label>
+    <label class="arche-check small"><input type="checkbox" name="tr_{{ p.label }}" value="1" {{ 'checked' if p.translated }}><span>원전 번역(확정 번역과 대조)</span></label>
+    <details class="small"><summary>앞줄거리(문학일 때)</summary><textarea name="pr_{{ p.label }}" rows="3">{{ p.prologue }}</textarea></details>
+  </fieldset>{% endfor %}
+  <datalist id="lib-srcs">{% for s in sources %}<option value="{{ s.id }}">{{ s.title }}</option>{% endfor %}</datalist>
+  <label class="field"><span>출처 표기 문단</span><textarea name="credit" rows="3">{{ cs.credit }}</textarea></label>
+  <label class="field"><span>읽기 안내</span><textarea name="reading_guide" rows="2">{{ cs.student_texts.get('읽기 안내', '') }}</textarea></label>
+  <label class="field"><span>에세이 문항</span><textarea name="essay_prompt" rows="2">{{ cs.student_texts.get('에세이 문항', '') }}</textarea></label>
+  <button class="btn primary">점검하기</button></form>
+{% endif %}
+{% endblock %}

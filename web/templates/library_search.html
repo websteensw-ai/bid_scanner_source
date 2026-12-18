@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}후보 검색 · 출제 도구{% endblock %}
+{% block content %}
+{% set heading = '후보 검색 (FR-4)' %}{% set tab = 'search' %}{% include "_library_nav.html" %}
+<form class="card" method="post" action="/designer/library/search">
+  <div class="row-between"><div class="nx-label">출제 주문서 — 검색 부분</div>
+    <div class="small">본보기 불러오기: {% for s in sessions %}<a href="/designer/library/search?session_id={{ s.id }}">{{ s.id }}</a> {% endfor %}</div></div>
+  <input type="hidden" name="session_id" value="{{ session_id }}">
+  <div class="grid2">
+    <label class="field"><span>영역 코드</span><input name="area" value="{{ order.area }}"></label>
+    <label class="field"><span>갈래마다 후보 수</span><input name="per_branch" type="number" min="3" max="10" value="{{ order.per_branch }}"></label>
+  </div>
+  <label class="field"><span>화두</span><input name="hwadu" value="{{ order.hwadu }}"></label>
+  <label class="field"><span>화두 개념어(모든 갈래에 낮은 무게로, 쉼표로)</span><input name="core" value="{{ order.core|join(', ') }}"></label>
+  <table class="arche-map"><tr><th>갈래</th><th>이름</th><th>검색어(쉼표로)</th><th></th></tr>
+  {% for i in range(1, 9) %}{% set b = order.branches[i-1] if order.branches|length >= i else None %}
+  {% if b or i <= 5 %}<tr><td><input name="b{{ i }}_code" value="{{ b.code if b }}" style="width:3em"></td>
+    <td><input name="b{{ i }}_name" value="{{ b.name if b }}"></td>
+    <td><input name="b{{ i }}_words" value="{{ (b.words|join(', ')) if b }}{% if b and suggest.get(b.code) %}, {{ suggest[b.code]|join(', ') }}{% endif %}" class="grow" style="width:100%">
+      {% if b and suggest.get(b.code) %}<div class="small muted">AI 제안을 뒤에 붙였어요 — 고친 뒤 검색하세요(검색 자체는 AI 없이 같은 결과).</div>{% endif %}</td>
+    <td>{% if b %}<button class="btn small" name="expand" value="{{ b.code }}">AI로 넓히기</button>{% endif %}</td></tr>{% endif %}{% endfor %}</table>
+  <label class="arche-check small"><input type="checkbox" name="exclude_used" value="1" {{ 'checked' if order.exclude_used }}><span>같은 영역에서 이미 쓴 대목은 빼기</span></label>
+  <label class="field"><span>제외할 원천 ID(쉼표로)</span><input name="exclude_sources" value="{{ order.exclude_sources|join(', ') }}"></label>
+  <button class="btn primary">후보 찾기</button>
+</form>
+{% if results is not none %}
+{% for b in order.branches %}<div class="card"><div class="nx-label">갈래 {{ b.code }} {{ b.name }} — 후보 {{ results.get(b.code, [])|length }}개</div>
+  {% for c in results.get(b.code, []) %}<div class="lib-cand">
+    <div class="row-between small"><span><b><a href="/designer/library/source/{{ c.source_id }}?a={{ c.seq_from }}&b={{ c.seq_to }}">{{ c.source_id }}</a></b> {{ c.title }} · {{ c.author }} · 문단 {{ c.seq_from }}~{{ c.seq_to }} · 약 {{ c.chars }}자 · 앵커 '{{ c.anchor }}'</span>
+      <span>{% if c.used %}<span class="pill warn">사용됨: {{ c.used|join(', ') }}</span>{% endif %}{% if not c.approvable %}<span class="pill warn">{{ c.block }}</span>{% endif %}{% if c.controversy %}<span class="pill warn">논란 {{ c.controversy }}</span>{% endif %}
+      <span class="pill">점수 {{ c.score }}</span></span></div>
+    <details class="small"><summary>{{ c.text[:140] }}…</summary><p class="pre">{{ c.text|libmark(c.matched) }}</p></details>
+    <p class="small muted">맞은 낱말: {{ c.matched|join(', ') }}</p></div>
+  {% else %}<p class="muted small">후보가 없어요. 검색어를 넓히거나 원천을 더 올려 주세요.</p>{% endfor %}</div>{% endfor %}
+{% endif %}
+{% endblock %}

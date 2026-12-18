@@ -1,0 +1,22 @@
+{# 원천 정보 입력 칸 — src 가 있으면 그 값으로 #}
+<div class="grid2">
+  <label class="field"><span>제목{{ ' (여러 파일이면 파일 이름으로)' if not src }}</span><input name="title" value="{{ src.title if src }}"></label>
+  <label class="field"><span>저자</span><input name="author" value="{{ src.author if src else '박경귀' }}"></label>
+  <label class="field"><span>수록서</span><input name="book" value="{{ src.book if src }}" placeholder="예: 『지혜 사용설명서』"></label>
+  <label class="field"><span>원천 유형</span><select name="kind">{% for k, v in KINDS.items() %}<option value="{{ k }}" {{ 'selected' if src and src.kind == k }}>{{ v }}</option>{% endfor %}</select></label>
+  <label class="field"><span>출처 표기 유형</span><select name="credit_type">{% for k, v in CREDIT.items() %}<option value="{{ k }}" {{ 'selected' if src and src.credit_type == k }}>{{ v }}</option>{% endfor %}</select></label>
+  <label class="field"><span>저작권 상태</span><select name="copyright">{% for k, v in COPY.items() %}<option value="{{ k }}" {{ 'selected' if src and src.copyright == k }}>{{ v }}</option>{% endfor %}</select></label>
+  <label class="field"><span>이용 허락의 근거(외부 원고: 계약·서면 동의)</span><input name="permission" value="{{ src.permission if src }}"></label>
+  <label class="field"><span>시대</span><input name="era" value="{{ src.era if src }}" placeholder="예: 고대 그리스, 조선 중기"></label>
+  <label class="field"><span>지역</span><input name="region" value="{{ src.region if src }}" placeholder="예: 아테네, 한국"></label>
+  <label class="field"><span>원문 언어(원전이면 grc 등 — 줄 앞 행·절 번호를 따로 떼어 둠)</span><input name="lang" value="{{ src.lang if src else 'ko' }}"></label>
+  <label class="field"><span>판본 메모(공유저작물·원전)</span><input name="edition" value="{{ src.edition if src }}" placeholder="예: Jebb 판"></label>
+  <label class="field"><span>메모</span><input name="note" value="{{ src.note if src }}"></label>
+</div>
+<details class="small"{{ ' open' if src and src.controversy.kind }}><summary>작가 공적 논란 표시(① 친일 행적 논란 ② 사회적으로 큰 물의) — 근거 출처 필수</summary>
+  <div class="grid2">
+    <label class="field"><span>구분</span><select name="contro_kind"><option value="">표시 안 함</option>{% for k in ['친일', '물의'] %}<option {{ 'selected' if src and src.controversy.kind == k }}>{{ k }}</option>{% endfor %}</select></label>
+    <label class="field"><span>근거 자료명</span><input name="contro_basis" value="{{ src.controversy.basis if src }}" placeholder="예: 친일인명사전(2009) 등재"></label>
+    <label class="field"><span>링크</span><input name="contro_link" value="{{ src.controversy.link if src }}"></label>
+    <label class="field"><span>확인 날짜</span><input name="contro_date" type="date" value="{{ src.controversy.checked_on if src }}"></label>
+  </div></details>

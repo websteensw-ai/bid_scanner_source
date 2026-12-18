@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}{{ src.id }} · 원천 서고{% endblock %}
+{% block content %}
+{% set heading = src.id ~ ' ' ~ src.title %}{% set tab = 'home' %}{% include "_library_nav.html" %}
+{% if not ok %}<div class="alert warn">후보로는 보이지만 승인할 수 없어요: {{ why }}</div>{% endif %}
+{% if src.controversy.kind %}<div class="alert warn"><b>작가 공적 논란 표시({{ src.controversy.kind }})</b> {{ src.controversy.basis }}{% if src.controversy.link %} · {{ src.controversy.link }}{% endif %} · 확인 {{ src.controversy.checked_on }}</div>{% endif %}
+<form class="card" method="post" action="/designer/library/source/{{ src.id }}"><div class="nx-label">원천 정보</div>
+  {% include "_library_meta.html" %}
+  <p class="small muted">등록 {{ src.created_at }} · {{ src.created_by }} · {{ src.paragraphs }}문단 {{ '{:,}'.format(src.chars) }}자</p>
+  <button class="btn primary">저장</button></form>
+{% if usage %}<div class="card small"><div class="nx-label">이 원천을 쓴 회차</div>{% for u in usage %}<p>{{ u.session_id }} ({{ u.label }}) 문단 {{ u.seq_from }}~{{ u.seq_to }}</p>{% endfor %}</div>{% endif %}
+
+{% if src.lang != 'ko' %}
+<form class="card" method="post" action="/designer/library/source/{{ src.id }}/translation">
+  <div class="nx-label">원전 본문 · 번역 초안 · 확정 번역 (FR-2)</div>
+  <table class="arche-map lib-table"><tr><th>행·절</th><th>원문</th><th>번역 초안</th><th>확정 번역</th></tr>
+  {% for p in pars %}<tr><td class="small">{{ p.line_ref or p.seq }}</td><td class="small lib-orig">{{ p.text }}</td>
+    <td><textarea name="d_{{ p.seq }}" rows="3">{{ p.draft }}</textarea></td><td><textarea name="f_{{ p.seq }}" rows="3">{{ p.final }}</textarea></td></tr>{% endfor %}</table>
+  <button class="btn primary">번역 저장</button></form>
+<div class="card small"><div class="nx-label">확정 번역어</div>
+  {% for t in terms %}<p><b>{{ t.src }}</b> → {{ t.ko }} <span class="muted">{{ t.note }}</span></p>{% else %}<p class="muted">없음</p>{% endfor %}
+  <form method="post" action="/designer/library/terms" class="row-gap"><input type="hidden" name="back" value="/designer/library/source/{{ src.id }}">
+    <input name="src" placeholder="원어"><input name="ko" placeholder="확정 번역어"><input name="note" placeholder="메모"><button class="btn">더하기</button></form></div>
+{% else %}
+<div class="card"><div class="row-between"><div class="nx-label">문단 (앵커 = 문단 첫머리)</div>
+  <form method="get" class="row-gap small">문단 <input name="a" type="number" value="{{ a or '' }}" style="width:5em"> ~ <input name="b" type="number" value="{{ b or '' }}" style="width:5em"><button class="btn">보기</button></form></div>
+  {% for p in pars %}<p class="small"><b>{{ p.seq }}</b> <span class="muted">[{{ p.anchor }}]</span><br>{{ p.text }}</p>{% endfor %}</div>
+{% endif %}
+<form method="post" action="/designer/library/source/{{ src.id }}/delete" onsubmit="return confirm('{{ src.id }} 원천을 서고에서 지울까요?')"><button class="btn">이 원천 지우기</button></form>
+{% endblock %}

@@ -29,8 +29,23 @@ class Line(BaseModel):
     text: str
 
 
+class PassageSpec(BaseModel):
+    """설계서 5부 제시문 명세(출제 도구 전용 — 학생 화면에 나가지 않는다)."""
+    credit_type: int = 0
+    credit_note: str = ""
+    era_region: str = ""
+    source_anchor: str = ""
+    conflict_with: list[str] = Field(default_factory=list)
+    conflict_note: str = ""
+    role: str = ""
+    form: str = ""
+    source_id: str = ""          # 원천 서고에 등록된 원천 ID(등록 뒤 채움)
+    length_exception: str = ""   # 분량 기준의 예외로 설계서가 결정한 근거
+
+
 class Passage(BaseModel):
     label: str
+    spec: PassageSpec = Field(default_factory=PassageSpec)
     paragraphs: list[str] = Field(default_factory=list)
     lines: list[Line] = Field(default_factory=list)       # 희곡: 화자별 줄
     is_literature: bool = False
@@ -179,7 +194,7 @@ class Session(BaseModel):
         """학생 화면에 나가도 되는 값만(D10). 확인되지 않은 낱말 풀이는 뺀다."""
         ps = []
         for p in self.passages:
-            d = p.model_dump(exclude={"edition_note", "public_domain"})
+            d = p.model_dump(exclude={"edition_note", "public_domain", "spec"})
             d["gloss"] = [g.model_dump(include={"word", "meaning"}) for g in p.gloss if g.checked]
             ps.append(d)
         return {"id": self.id, "title": self.title, "hwadu": self.hwadu, "rules_text": self.rules_text,
